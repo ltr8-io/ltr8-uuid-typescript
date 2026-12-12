@@ -8,7 +8,74 @@ It is the TypeScript port of the ltr8-uuid project, one library in several langu
 is [ltr8-io/ltr8-uuid](https://github.com/ltr8-io/ltr8-uuid). The documentation of the ltr8
 libraries is published at https://ltr8.io.
 
-The repository holds the build and no implementation yet, and nothing is released.
+Nothing is released yet.
+
+## Use
+
+```ts
+import {
+  compareUuids,
+  MAX_UUID,
+  NIL_UUID,
+  parseUuid,
+  tryParseUuid,
+  uuidEpochMilliseconds,
+  uuidFromBytes,
+  uuidRefusal,
+  uuidToBytes,
+  uuidVariant,
+  uuidVersion,
+} from '@ltr8/uuid';
+
+const id = parseUuid('019B0E2A-7C00-7000-8000-000000000000'); // '019b0e2a-7c00-7000-8000-000000000000'
+uuidVariant(id); // 'IETF'
+uuidVersion(id); // 7
+uuidEpochMilliseconds(id); // 1765469223936
+uuidFromBytes(uuidToBytes(id)) === id; // true
+compareUuids(NIL_UUID, MAX_UUID); // -1
+
+tryParseUuid('019b0e2a'); // undefined
+uuidRefusal('019b0e2a-7c00-7000-8000-00000000000'); // { reason: 'LENGTH', index: 35 }
+```
+
+A `Uuid` is its text in lower case, a string under a type of its own, so two are the same UUID
+exactly when they are `===`, one is a key of a `Map` as it stands, and sorting them as strings is
+the order of their octets. A read takes a string, or the text's octets as a `Uint8Array`.
+
+A version is of the variant `IETF` alone, the layout RFC 9562 defines, and `uuidVersion` answers
+`undefined` for any other, the nil and the max UUID included. `uuidTimestamp` answers the time a
+UUID of version 1, 6 or 7 carries, and `undefined` for one that carries none.
+
+A parser admits only some variants or versions:
+
+```ts
+import { uuidParser } from '@ltr8/uuid';
+
+const random = uuidParser({ versions: [4] });
+random.isValid('f81d4fae-7dec-41d0-a765-00a0c91e6bf6'); // true
+random.refusal('019b0e2a-7c00-7000-8000-000000000000').constraint; // 'VERSIONS'
+```
+
+No UUID is made here: there is no clock, no randomness and no hashing. `crypto.randomUUID()` makes
+one of version 4.
+
+## What it refuses
+
+The text is RFC 9562 §4's: 32 hexadecimal digits of either case in groups of 8, 4, 4, 4 and 12 with
+a hyphen between. No brace, no `urn:uuid:` and no text without its hyphens is read.
+
+A text refused is a `UuidSyntaxError`, a `SyntaxError`, with a `reason` and an `index`, which counts
+UTF-16 units of a string and octets of a `Uint8Array`:
+
+| `reason`    | What is wrong                                               | `index`                                    |
+| ----------- | ----------------------------------------------------------- | ------------------------------------------ |
+| `DIGIT`     | a character that is no hexadecimal digit, where one belongs | that character                             |
+| `SEPARATOR` | a character other than a hyphen, where one belongs          | that character                             |
+| `LENGTH`    | the form is kept so far as it goes, and is not 36 long      | where the text ends, or the 37th character |
+
+A UUID that a parser's options refuse is a `UuidConstraintError`, a `RangeError`, with the
+`constraint` and the UUID. `uuidRefusal`, and a parser's `refusal`, answer the same as frozen data
+and make no error; `tryParseUuid` and `isValidUuid` throw nothing, whatever they are given.
 
 ## Requirements
 
@@ -19,6 +86,7 @@ The repository holds the build and no implementation yet, and nothing is release
 ## Building
 
 ```
+./scripts/fetch-references.sh    # the conformance suite the tests read, from the hub
 npm ci
 npm run typecheck
 npm run lint
