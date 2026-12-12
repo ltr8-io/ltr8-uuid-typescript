@@ -6,6 +6,31 @@ import * as library from '../src/index.js';
  */
 describe('the surface of the library', () => {
   it('is the names listed here and no other', () => {
-    expect(Object.keys(library).sort()).toEqual([]);
+    expect(Object.keys(library).sort()).toEqual(
+      [
+        // The value.
+        'MAX_UUID',
+        'NIL_UUID',
+        'compareUuids',
+        'uuidFromBytes',
+        'uuidToBytes',
+        // The value from its text, and a parser of some variants or versions.
+        'isValidUuid',
+        'parseUuid',
+        'tryParseUuid',
+        'uuidOptionViolations',
+        'uuidParser',
+        'uuidRefusal',
+        // What the bits mean.
+        'uuidEpochMilliseconds',
+        'uuidTimestamp',
+        'uuidTimestampField',
+        'uuidVariant',
+        'uuidVersion',
+        // A refusal.
+        'UuidConstraintError',
+        'UuidSyntaxError',
+      ].sort(),
+    );
   });
 });

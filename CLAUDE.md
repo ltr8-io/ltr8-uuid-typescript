@@ -3,11 +3,6 @@
 A TypeScript library for UUIDs, the Universally Unique Identifiers of RFC 9562. It depends on
 nothing.
 
-The repository holds the build and no implementation yet: `src/index.ts` exports nothing, and
-`test/surface.test.ts` holds it to that. The implementation is the first work here: what the
-library answers is settled at the hub, and `README.md` and this file gain their account of it in
-the change that brings it.
-
 `README.md` is the account a consumer reads.
 
 This repository is the TypeScript port of the ltr8-uuid project, one library in several
@@ -33,11 +28,16 @@ Three rules are the project's:
   differences `docs/differences.md` lists, and a release is cut in every port together. A
   prerelease is this port's own, `1.0.0-rc.0`, and claims no alignment.
 
+The library was written in the TSON implementation for TypeScript,
+`litterat/ltr8-io-tson-typescript`, and imported here with its tests; the commit that brought it
+names its source in an `Imported-from:` trailer.
+
 ## Build
 
 **This list is the CI job, in order** (`.github/workflows/ci.yml`).
 
 ```bash
+./scripts/fetch-references.sh    # the hub's suite, at its pinned commit
 npm ci
 npm run typecheck
 npm run lint
@@ -49,6 +49,14 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 ```
 
 CI runs the job on Node 24, the oldest `package.json` admits, and on the newest released line.
+
+`test/hub/` asks the library every case of the hub's conformance suite, through every entry point it
+gives the case's format; `test/hub/suite.ts` reads a suite to the contract in its `README.md`, and
+is the same file in every TypeScript port whose hub holds stated cases. It finds the hub where
+`LTR8_HUB_UUID` names a checkout, or in the directory `LTR8_HUBS` names, or in
+`.references/hubs/`, or beside this repository. **A hub that is not found reads green**: its cases
+skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it. The commit is pinned in
+`scripts/fetch-references.sh`, and moving it is a change like any other.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
@@ -171,3 +179,28 @@ Each is easy to break silently; the test that holds it is named.
 
 - The runtime exports are exactly those `surface.test.ts` lists, in the ES module and in the
   CommonJS build alike (`surface.test.ts`, `scripts/smoke.sh`).
+- **A UUID is its text in lower case**, so `===` compares two and the order of the strings is the
+  order of the octets (`parse.test.ts`, `ordering.test.ts`).
+- **A text is judged from the left, and its length where the form stops or goes on**, so that one text
+  has one refusal, and every refusal has an index (`parse.test.ts`, `refusal.test.ts`).
+- **An index counts what was given**: UTF-16 units of a string, octets of a `Uint8Array`
+  (`octets.test.ts`, `refusal.test.ts`).
+- **The variant RFC 9562 defines is named `IETF`, and only a UUID of it has a version**
+  (`field.test.ts`).
+- **`versions` refuses every other variant, whether or not `variants` is set, and `variants` is judged
+  first** (`parser.test.ts`).
+- **An empty list, a version outside 0 to 15, and `versions` with variants that lack `IETF` make no
+  parser** (`option-violation.test.ts`).
+- **The octets are the caller's**: none given is kept, and each handed out is new
+  (`conversion.test.ts`).
+- **A time is exact to its version's field, and its milliseconds round towards the past**
+  (`timestamp.test.ts`).
+- **No UUID is made**: nothing here reads a clock, draws at random or hashes (`surface.test.ts`).
+- **A refusal as data is the one the error carries**, of the functions and of a parser alike: the
+  error is made from the data (`refusal.test.ts`).
+- **What a message quotes of a refused text is safe to log**: at most 40 code points, with controls,
+  format characters, line separators and lone surrogates escaped (`quoting.test.ts`,
+  `refusal-message.test.ts`).
+- **Every case of the hub's suite runs and passes, skipping none** (`test/hub/uuid.test.ts`). A
+  failing case is a defect of the library or of the case, and either is an issue at the hub: neither
+  the reader nor the case is bent to pass.

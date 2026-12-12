@@ -25,7 +25,28 @@ import * as esm from '@ltr8/uuid';
 import { createRequire } from 'node:module';
 
 // The surface is what test/surface.test.ts lists, in both forms of the package.
-const expected = '';
+const expected = [
+  'MAX_UUID',
+  'NIL_UUID',
+  'UuidConstraintError',
+  'UuidSyntaxError',
+  'compareUuids',
+  'isValidUuid',
+  'parseUuid',
+  'tryParseUuid',
+  'uuidEpochMilliseconds',
+  'uuidFromBytes',
+  'uuidOptionViolations',
+  'uuidParser',
+  'uuidRefusal',
+  'uuidTimestamp',
+  'uuidTimestampField',
+  'uuidToBytes',
+  'uuidVariant',
+  'uuidVersion',
+]
+  .sort()
+  .join();
 if (Object.keys(esm).sort().join() !== expected) {
   throw new Error(`ESM: exports ${Object.keys(esm).join()}`);
 }
