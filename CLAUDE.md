@@ -162,8 +162,8 @@ publisher fails its last step with E401.
 - Functions over plain data.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue.
-- `src/index.ts` is the whole surface, an explicit list, and the one place a comment says what:
-  what a caller may pass and what comes back.
+- `src/index.ts` is the whole surface, an explicit list. Its comment, and that of each exported
+  declaration, says what: what a caller may pass and what comes back.
 - A behaviour is pinned by a test that asserts results exactly, and a fix's test is shown to fail
   without the fix.
 - No literal control, BOM, NEL, LS or PS character and no lone surrogate in source or tests:
@@ -196,11 +196,11 @@ Each is easy to break silently; the test that holds it is named.
 - **A time is exact to its version's field, and its milliseconds round towards the past**
   (`timestamp.test.ts`).
 - **No UUID is made**: nothing here reads a clock, draws at random or hashes (`surface.test.ts`).
-- **A refusal as data is the one the error carries**, of the functions and of a parser alike: the
-  error is made from the data (`refusal.test.ts`).
-- **What a message quotes of a refused text is safe to log**: at most 40 code points, with controls,
-  format characters, line separators and lone surrogates escaped (`quoting.test.ts`,
-  `refusal-message.test.ts`).
+- **A refusal as data is the one the error carries**, of the functions and of a parser alike
+  (`refusal.test.ts`).
+- **What a message quotes of a refused text is safe to log**: at most 40 code points of a string and
+  40 octets of a `Uint8Array`, with controls, format characters, line separators and lone surrogates
+  escaped (`quoting.test.ts`, `refusal-message.test.ts`).
 - **Every case of the hub's suite runs and passes, skipping none** (`test/hub/uuid.test.ts`). A
   failing case is a defect of the library or of the case, and either is an issue at the hub: neither
   the reader nor the case is bent to pass.

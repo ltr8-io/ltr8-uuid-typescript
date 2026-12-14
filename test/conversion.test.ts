@@ -94,6 +94,7 @@ describe('the conversions of a UUID', () => {
     'f81d4fae7dec11d0',
     new Array<number>(16).fill(0),
     new Uint16Array(16),
+    Object.create(Uint8Array.prototype),
   ])('refuses %j, which is no Uint8Array, with a TypeError', (value) => {
     expect(() => uuidFromBytes(value as unknown as Uint8Array)).toThrow(
       new TypeError('octets must be a Uint8Array'),
