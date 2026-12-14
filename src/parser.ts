@@ -165,7 +165,8 @@ export function uuidRefusal(text: string | Uint8Array): UuidSyntaxRefusal | unde
 
 /** Judged as `unknown`: a caller without types can pass anything. */
 function isText(text: unknown): text is string | Uint8Array {
-  return typeof text === 'string' || text instanceof Uint8Array;
+  // An object that only inherits from `Uint8Array` is an instance of it, and holds no octets.
+  return typeof text === 'string' || (ArrayBuffer.isView(text) && text instanceof Uint8Array);
 }
 
 /** The UUID of a text every character of which is in place: the text in lower case. */

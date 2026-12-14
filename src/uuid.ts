@@ -38,7 +38,7 @@ export function minted(text: string): Uuid {
  * @throws TypeError if `octets` is not a `Uint8Array`
  */
 export function uuidFromBytes(octets: Uint8Array): Uuid {
-  if (!(octets instanceof Uint8Array)) {
+  if (!(ArrayBuffer.isView(octets) && octets instanceof Uint8Array)) {
     throw new TypeError('octets must be a Uint8Array');
   }
   if (octets.length !== 16) {

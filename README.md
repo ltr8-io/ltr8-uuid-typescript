@@ -53,7 +53,11 @@ import { uuidParser } from '@ltr8/uuid';
 
 const random = uuidParser({ versions: [4] });
 random.isValid('f81d4fae-7dec-41d0-a765-00a0c91e6bf6'); // true
-random.refusal('019b0e2a-7c00-7000-8000-000000000000').constraint; // 'VERSIONS'
+
+const refusal = random.refusal('019b0e2a-7c00-7000-8000-000000000000');
+if (refusal !== undefined && 'constraint' in refusal) {
+  refusal.constraint; // 'VERSIONS'
+}
 ```
 
 No UUID is made here: there is no clock, no randomness and no hashing. `crypto.randomUUID()` makes

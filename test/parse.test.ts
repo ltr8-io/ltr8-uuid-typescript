@@ -26,7 +26,15 @@ const ACCEPTED: readonly (readonly [string, string])[] = [
   ['01234567-89AB-CDEF-ABCD-EF0123456789', '01234567-89ab-cdef-abcd-ef0123456789'],
 ];
 
-const NOT_STRINGS: readonly unknown[] = [undefined, null, 12345, {}];
+const NOT_STRINGS: readonly unknown[] = [
+  undefined,
+  null,
+  12345,
+  {},
+  // What only inherits from `Uint8Array`, and a view of octets that is another.
+  Object.create(Uint8Array.prototype),
+  new Uint8ClampedArray(36),
+];
 
 function refusal(text: string): string {
   try {

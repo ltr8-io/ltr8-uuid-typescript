@@ -66,7 +66,8 @@ export type UuidRefusal = UuidSyntaxRefusal | UuidConstraintRefusal;
  * was wrong and where, and are the same in every port of this library. The message is for
  * reading and may change: it quotes the text as every `ltr8-*` library does,
  * its first 40 code points, escaping each control, format and separator character, a lone
- * surrogate, `"` and `\`, so that no text can break, forge or reorder a line of a log. An octet is quoted as the character of its value.
+ * surrogate, `"` and `\`, so that no text can break or forge a line of a log. Of octets it quotes the
+ * first 40, each as the character of its value.
  */
 export class UuidSyntaxError extends SyntaxError {
   override readonly name = 'UuidSyntaxError';
