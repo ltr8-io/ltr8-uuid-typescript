@@ -40,6 +40,7 @@ import {
   octetsOf,
   outcomeOf,
   type Question,
+  runSuite,
   utf8Index,
 } from './suite.js';
 
@@ -272,6 +273,16 @@ function judge(c: HubCase): string[] {
 }
 
 describeHubSuite(HUB, { uuid: FORMAT }, judge);
+
+/** What the suite holds at the pinned commit: a case that goes missing is seen here. */
+describe("the count of ltr8-uuid's cases", () => {
+  const where = hubCases(HUB);
+  it.skipIf('missing' in where)('is 1,690 asked, and none skipped', () => {
+    if ('missing' in where) return;
+    const report = runSuite(where.directory, { uuid: FORMAT }, () => []);
+    expect([report.run, report.skipped]).toEqual([1690, 0]);
+  });
+});
 
 /**
  * The README's order: by the 16 octets as unsigned numbers, the first most significant, which is
