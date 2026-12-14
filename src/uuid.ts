@@ -56,7 +56,7 @@ export function uuidFromBytes(octets: Uint8Array): Uuid {
 }
 
 /** The 16 octets, the first the most significant, in a new array the caller may change. */
-export function uuidToBytes(uuid: Uuid): Uint8Array {
+export function uuidToBytes(uuid: Uuid): Uint8Array<ArrayBuffer> {
   const octets = new Uint8Array(16);
   let at = 0;
   for (let i = 0; i < 16; i++) {

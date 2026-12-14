@@ -101,3 +101,12 @@ describe('the conversions of a UUID', () => {
     );
   });
 });
+
+describe('the octets returned', () => {
+  it('are over an ArrayBuffer of their own, by their type and as they are', () => {
+    // What takes octets over an `ArrayBuffer` alone, as `Blob` and `crypto.subtle` do.
+    const own = (octets: Uint8Array<ArrayBuffer>): boolean =>
+      octets.buffer instanceof ArrayBuffer && octets.buffer.byteLength === octets.length;
+    expect(own(uuidToBytes(parseUuid('f81d4fae-7dec-11d0-a765-00a0c91e6bf6')))).toBe(true);
+  });
+});

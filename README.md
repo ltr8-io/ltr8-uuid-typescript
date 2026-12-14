@@ -85,7 +85,8 @@ and make no error; `tryParseUuid` and `isValidUuid` throw nothing, whatever they
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
 - No dependencies.
-- ESM and CommonJS builds, with type declarations for each.
+- ESM and CommonJS builds, with type declarations for each. `uuidToBytes` returns
+  `Uint8Array<ArrayBuffer>`, which the declarations need TypeScript 5.7 or later for.
 
 ## Building
 
