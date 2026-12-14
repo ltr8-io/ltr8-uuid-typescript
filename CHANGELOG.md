@@ -4,4 +4,5 @@ What each version of `@ltr8/uuid` changed. The versions are the project's, the s
 
 ## Unreleased
 
-The first release. It reads and writes the UUIDs of RFC 9562.
+The first release. It reads and writes the UUIDs of RFC 9562. Its declarations need TypeScript 5.7
+or later.
