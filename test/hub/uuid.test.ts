@@ -236,11 +236,17 @@ function judge(c: HubCase): string[] {
         c.refused === undefined || index === undefined
           ? c
           : { ...c, refused: { ...c.refused, index: utf8Index(text, index) } };
-      const octets = within(new TextEncoder().encode(text));
-      out.push(...judgeRead(overOctets, question(c, octets, 'UTF-8', parser, plain)));
+      const octets = new TextEncoder().encode(text);
+      out.push(
+        ...judgeRead(overOctets, question(c, octets, 'UTF-8', parser, plain)),
+        ...judgeRead(overOctets, question(c, within(octets), 'a view of UTF-8', parser, plain)),
+      );
     }
   } else if (c.octets !== undefined) {
-    out.push(...judgeRead(c, question(c, within(c.octets), 'octets', parser, plain)));
+    out.push(
+      ...judgeRead(c, question(c, c.octets, 'octets', parser, plain)),
+      ...judgeRead(c, question(c, within(c.octets), 'a view of octets', parser, plain)),
+    );
   } else {
     return [...out, 'the case holds no input, no octets and no value'];
   }
@@ -273,7 +279,7 @@ function judge(c: HubCase): string[] {
 }
 
 /** What the suite comes to at the pinned commit. It changes with the pin. */
-const COUNTS: Counts = { run: 1690, skipped: {} };
+const COUNTS: Counts = { run: 1813, skipped: {} };
 
 describeHubSuite(HUB, { uuid: FORMAT }, judge, COUNTS);
 
