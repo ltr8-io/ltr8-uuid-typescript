@@ -26,6 +26,7 @@ import {
 import {
   base16,
   codePointIndex,
+  type Counts,
   describeHubSuite,
   describeThrown,
   type Format,
@@ -40,7 +41,6 @@ import {
   octetsOf,
   outcomeOf,
   type Question,
-  runSuite,
   utf8Index,
 } from './suite.js';
 
@@ -272,17 +272,10 @@ function judge(c: HubCase): string[] {
   return out;
 }
 
-describeHubSuite(HUB, { uuid: FORMAT }, judge);
+/** What the suite comes to at the pinned commit. It changes with the pin. */
+const COUNTS: Counts = { run: 1690, skipped: {} };
 
-/** What the suite holds at the pinned commit: a case that goes missing is seen here. */
-describe("the count of ltr8-uuid's cases", () => {
-  const where = hubCases(HUB);
-  it.skipIf('missing' in where)('is 1,690 asked, and none skipped', () => {
-    if ('missing' in where) return;
-    const report = runSuite(where.directory, { uuid: FORMAT }, () => []);
-    expect([report.run, report.skipped]).toEqual([1690, 0]);
-  });
-});
+describeHubSuite(HUB, { uuid: FORMAT }, judge, COUNTS);
 
 /**
  * The README's order: by the 16 octets as unsigned numbers, the first most significant, which is
