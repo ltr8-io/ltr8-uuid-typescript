@@ -7,7 +7,7 @@ import { parseUuid } from '../src/index.js';
  * code points, each control, separator, lone surrogate and invisible character escaped by a frozen
  * set, the Hangul fillers among them, and `"` and `\`.
  */
-const MIXED = '\u0007\u0085​\u{E0001}  \uD800ᅟㅤﾠ\uDC00é';
+const MIXED = '\u0007\u0085\u200B\u{E0001}\u2028\u2029\uD800\u115F\u3164\uFFA0\uDC00é';
 
 const QUOTED =
   '"\\u0007\\u0085\\u200B\\u{E0001}\\u2028\\u2029\\uD800\\u115F\\u3164\\uFFA0\\uDC00é"';
@@ -44,13 +44,13 @@ describe('a refused text quoted', () => {
   it('quotes octets as the text their UTF-8 encodes, by the same quotation', () => {
     const encoder = new TextEncoder();
     for (const octets of [
-      encoder.encode('\u0007\u0085​\u{E0001}  ᅟㅤﾠé'),
+      encoder.encode('\u0007\u0085\u200B\u{E0001}\u2028\u2029\u115F\u3164\uFFA0é'),
       encoder.encode(`\u0007${'a'.repeat(1 << 20)}`),
       Uint8Array.of(0x61, 0x85, 0xe9, 0xff),
     ]) {
       expect(messageOf(octets).endsWith(` in ${quote(octets)}`)).toBe(true);
     }
-    expect(messageOf(encoder.encode('ᅟㅤﾠ'))).toBe(
+    expect(messageOf(encoder.encode('\u115F\u3164\uFFA0'))).toBe(
       'expected a hexadecimal digit at index 0 in "\\u115F\\u3164\\uFFA0"',
     );
   });
