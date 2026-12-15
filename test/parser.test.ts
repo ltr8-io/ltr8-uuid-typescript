@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_UUID,
-  NIL_UUID,
   isValidUuid,
   parseUuid,
   tryParseUuid,
@@ -99,7 +97,7 @@ function outcome(parser: UuidParser, text: string): string {
     return parser.parse(text);
   } catch (e) {
     if (e instanceof UuidConstraintError) {
-      return `${e.constraint} ${e.uuid}`;
+      return `${e.constraint} ${parseUuid(text)}`;
     }
     if (e instanceof UuidSyntaxError) {
       return `${e.reason} ${String(e.index)}`;
@@ -328,33 +326,30 @@ describe('uuidParser', () => {
     expect(uuidParser(options).options).toEqual({ variants: [], versions: [] });
   });
 
-  it('a refusal carries the constraint and the UUID', () => {
+  it('a refusal carries the constraint, and nothing of the UUID', () => {
     const ofVariant = refusalOf(() => OF_THE_RFC.parse(NIL));
     const ofNoVersion = refusalOf(() => V7_ONLY.parse(NIL));
     const ofVersion = refusalOf(() => V7_ONLY.parse(V4.toUpperCase()));
     expect([ofVariant, ofNoVersion, ofVersion]).toEqual([
-      new UuidConstraintError('VARIANTS', NIL_UUID),
-      new UuidConstraintError('VERSIONS', NIL_UUID),
-      new UuidConstraintError('VERSIONS', parseUuid(V4)),
+      new UuidConstraintError('VARIANTS'),
+      new UuidConstraintError('VERSIONS'),
+      new UuidConstraintError('VERSIONS'),
     ]);
     expect([ofVariant, ofNoVersion, ofVersion]).toEqual([
       expect.objectContaining({
         name: 'UuidConstraintError',
         constraint: 'VARIANTS',
-        uuid: NIL,
-        message: `${NIL} is of the variant NCS_COMPATIBLE, which is not admitted`,
+        message: 'the UUID is of a variant the option variants does not admit',
       }),
       expect.objectContaining({
         name: 'UuidConstraintError',
         constraint: 'VERSIONS',
-        uuid: NIL,
-        message: `${NIL} is of the variant NCS_COMPATIBLE and has no version, which is not admitted`,
+        message: 'the UUID has no version the option versions admits',
       }),
       expect.objectContaining({
         name: 'UuidConstraintError',
         constraint: 'VERSIONS',
-        uuid: V4,
-        message: `${V4} is version 4, which is not admitted`,
+        message: 'the UUID has no version the option versions admits',
       }),
     ]);
   });
@@ -365,8 +360,8 @@ describe('uuidParser', () => {
       refusal instanceof UuidConstraintError,
       refusal instanceof RangeError,
       refusal instanceof SyntaxError,
-      refusal instanceof UuidConstraintError ? refusal.uuid : undefined,
-    ]).toEqual([true, true, false, MAX_UUID]);
+      refusal instanceof UuidConstraintError ? refusal.constraint : undefined,
+    ]).toEqual([true, true, false, 'VARIANTS']);
   });
 
   it('text not of the form is a syntax refusal whatever the options', () => {

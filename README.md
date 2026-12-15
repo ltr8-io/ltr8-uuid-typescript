@@ -80,15 +80,22 @@ UTF-16 units of a string and octets of a `Uint8Array`:
 A minor version may add a reason; a caller that matches every reason keeps a default case.
 
 A UUID that a parser's options refuse is a `UuidConstraintError`, a `RangeError`, with the
-`constraint` and the UUID. A minor version may add a constraint; a caller that matches every
-constraint keeps a default case. `uuidRefusal`, and a parser's `refusal`, answer the same as frozen
-data and make no error; `tryParseUuid` and `isValidUuid` throw nothing, whatever they are given.
+`constraint`, the option that refused it. A minor version may add a constraint; a caller that
+matches every constraint keeps a default case. `uuidRefusal`, and a parser's `refusal`, answer the
+same as frozen data and make no error; `tryParseUuid` and `isValidUuid` throw nothing, whatever
+they are given.
+
+A refusal holds nothing of the input, and is safe to log. Its message states the reason, the index
+and, for `LENGTH`, the length found, or the option that refused; no message, field or cause holds a
+character or an octet of the text, nor the UUID a constraint refused, its variant or its version. A
+caller that shows its text quotes it itself, with `@ltr8/unicode-units`' `quote`, and one that
+wants the UUID a constraint refused reads it with `parseUuid`.
 
 ## Requirements
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
-- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points
-  and quotes a refused one. Nothing outside the family.
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points.
+  Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each. `uuidToBytes` returns
   `Uint8Array<ArrayBuffer>`, which the declarations need TypeScript 5.7 or later for.
 

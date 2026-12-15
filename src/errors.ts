@@ -1,6 +1,4 @@
-import { codePointLength, quote } from '@ltr8/unicode-units';
-import { uuidVariant, versionField } from './fields.js';
-import type { Uuid } from './uuid.js';
+import { codePointLength } from '@ltr8/unicode-units';
 
 /**
  * What was wrong with a text refused as a UUID:
@@ -26,8 +24,8 @@ export type UuidSyntaxReason = 'LENGTH' | 'SEPARATOR' | 'DIGIT';
  *   which a UUID has a version, or its version is not one `versions` lists.
  *
  * So a UUID of another variant than `IETF` is refused by `VARIANTS` where that option is set
- * and does not list its variant, and by `VERSIONS` otherwise; `uuidVersion` of the UUID refused
- * says which of the two refusals of `VERSIONS` it is.
+ * and does not list its variant, and by `VERSIONS` otherwise; `uuidVersion` of the UUID the
+ * caller's text names says which of the two refusals of `VERSIONS` it is.
  *
  * A minor version may add a constraint;
  * a caller that matches every constraint keeps a default case.
@@ -50,13 +48,11 @@ export interface UuidSyntaxRefusal {
 
 /**
  * The option of a parser that refused the UUID a text names, as data: what a
- * {@link UuidConstraintError} states.
+ * {@link UuidConstraintError} states. It holds nothing of the text, the UUID included.
  */
 export interface UuidConstraintRefusal {
   /** The first option, in the order a parser judges them, that refused the UUID. */
   readonly constraint: UuidConstraint;
-  /** The UUID the text names. */
-  readonly uuid: Uuid;
 }
 
 /**
@@ -69,11 +65,10 @@ export type UuidRefusal = UuidSyntaxRefusal | UuidConstraintRefusal;
  * Thrown by `parseUuid`, and by the `parse` of a parser made by `uuidParser`, when the text is
  * not a UUID's 36-character form, and by nothing else. {@link reason} and {@link index} say what
  * was wrong and where, and are the same in every port of this library. The message is for
- * reading and may change: it quotes the text by ltr8-unicode-units' quotation, as every `ltr8-*`
- * library does, its first 40 code points, escaping each control, separator and invisible
- * character, a lone surrogate, `"` and `\` by a frozen set, so that no text can break or forge a
- * line of a log, and holds nothing of the text beyond the quotation. Octets are quoted as the text
- * their UTF-8 encodes, each maximal subpart that is not UTF-8 one U+FFFD.
+ * reading and may change. It states the reason, the index and, where the reason is `LENGTH`, the
+ * length found, and nothing of the text: no character and no octet of it, so that it is safe to
+ * log whatever the text. A caller that shows the text quotes it itself, with
+ * ltr8-unicode-units' `quote`.
  */
 export class UuidSyntaxError extends SyntaxError {
   override readonly name = 'UuidSyntaxError';
@@ -91,6 +86,10 @@ export class UuidSyntaxError extends SyntaxError {
    */
   readonly index: number;
 
+  /**
+   * @param text - the text refused, read only for its length, which the message of `LENGTH`
+   *   states, and not kept
+   */
   constructor(reason: UuidSyntaxReason, index: number, text: string | Uint8Array) {
     super(message(reason, index, text));
     this.reason = reason;
@@ -101,9 +100,9 @@ export class UuidSyntaxError extends SyntaxError {
 /**
  * Thrown by the `parse` of a parser made by `uuidParser` when the text is a UUID and the
  * parser's options refuse it: another class than {@link UuidSyntaxError}, so that text not of
- * the form and a UUID outside the options are told apart. {@link constraint} names the option
- * and {@link uuid} is the UUID refused. The message is for reading and may change; it holds the
- * UUID's own text and nothing else of the text given.
+ * the form and a UUID outside the options are told apart. {@link constraint} names the option.
+ * The message is for reading and may change; it names the option and holds nothing of the text,
+ * neither the UUID nor its variant or version, so that it is safe to log.
  */
 export class UuidConstraintError extends RangeError {
   override readonly name = 'UuidConstraintError';
@@ -111,36 +110,25 @@ export class UuidConstraintError extends RangeError {
   /** The first option, in the order a parser judges them, that refused the UUID. */
   readonly constraint: UuidConstraint;
 
-  /** The UUID the text names. */
-  readonly uuid: Uuid;
-
-  constructor(constraint: UuidConstraint, uuid: Uuid) {
-    super(`${uuid} ${found(constraint, uuid)}, which is not admitted`);
+  constructor(constraint: UuidConstraint) {
+    super(
+      constraint === 'VARIANTS'
+        ? 'the UUID is of a variant the option variants does not admit'
+        : 'the UUID has no version the option versions admits',
+    );
     this.constraint = constraint;
-    this.uuid = uuid;
   }
-}
-
-function found(constraint: UuidConstraint, uuid: Uuid): string {
-  const variant = uuidVariant(uuid);
-  if (constraint === 'VARIANTS') {
-    return `is of the variant ${variant}`;
-  }
-  return variant === 'IETF'
-    ? `is version ${String(versionField(uuid))}`
-    : `is of the variant ${variant} and has no version`;
 }
 
 function message(reason: UuidSyntaxReason, index: number, text: string | Uint8Array): string {
-  const quoted = ` in ${quote(text)}`;
   switch (reason) {
     case 'SEPARATOR':
-      return `expected '-' at index ${String(index)}${quoted}`;
+      return `expected a hyphen at index ${String(index)}`;
     case 'DIGIT':
-      return `expected a hexadecimal digit at index ${String(index)}${quoted}`;
+      return `expected a hexadecimal digit at index ${String(index)}`;
     case 'LENGTH':
       return typeof text === 'string'
-        ? `expected 36 characters, found ${String(codePointLength(text))}${quoted}`
-        : `expected 36 octets, found ${String(text.length)}${quoted}`;
+        ? `expected 36 characters, found ${String(codePointLength(text))}`
+        : `expected 36 octets, found ${String(text.length)}`;
   }
 }

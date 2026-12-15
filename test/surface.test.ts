@@ -86,7 +86,7 @@ describe('no UUID is made', () => {
       uuidTimestampField: () => [V1, V7].map((text) => library.uuidTimestampField(uuid(text))),
       uuidVariant: () => library.uuidVariant(library.MAX_UUID),
       uuidVersion: () => library.uuidVersion(library.MAX_UUID),
-      UuidConstraintError: () => new library.UuidConstraintError('VARIANTS', library.NIL_UUID),
+      UuidConstraintError: () => new library.UuidConstraintError('VARIANTS'),
       UuidSyntaxError: () => new library.UuidSyntaxError('LENGTH', 0, ''),
     };
     const functions = Object.entries(library).filter(([, value]) => typeof value === 'function');

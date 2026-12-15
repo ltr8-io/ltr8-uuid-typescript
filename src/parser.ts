@@ -81,8 +81,8 @@ export interface UuidParser {
   /**
    * Why `parse` would refuse `text`, as data and without an error made, or `undefined` where it
    * would return a UUID: where the text is not a UUID's, the reason and the index a
-   * `UuidSyntaxError` states, and where it is and an option refuses the UUID, the constraint and
-   * the UUID a `UuidConstraintError` states. The answer is frozen.
+   * `UuidSyntaxError` states, and where it is and an option refuses the UUID, the constraint a
+   * `UuidConstraintError` states. The answer is frozen, and holds nothing of the text.
    *
    * @throws TypeError if `text` is neither a string nor a `Uint8Array`
    */
@@ -273,7 +273,7 @@ export function uuidParser(options: UuidParserOptions = {}): UuidParser {
     const uuid = parseUuid(text);
     const broken = violation(uuid);
     if (broken !== undefined) {
-      throw new UuidConstraintError(broken, uuid);
+      throw new UuidConstraintError(broken);
     }
     return uuid;
   }
@@ -294,7 +294,7 @@ export function uuidParser(options: UuidParserOptions = {}): UuidParser {
     }
     const uuid = lowerCase(text);
     const broken = violation(uuid);
-    return broken === undefined ? undefined : Object.freeze({ constraint: broken, uuid });
+    return broken === undefined ? undefined : Object.freeze({ constraint: broken });
   }
 
   return Object.freeze({
