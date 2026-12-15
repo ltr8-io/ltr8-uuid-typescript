@@ -58,13 +58,13 @@ function ascii(text: string): Uint8Array {
   return Uint8Array.from(text, (character) => character.charCodeAt(0));
 }
 
-/** What `parse` came to: the UUID, or the constraint and the UUID, or the reason and index. */
+/** What `parse` came to: the UUID, or the constraint, or the reason and index. */
 function outcome(parse: () => string): string {
   try {
     return `value ${parse()}`;
   } catch (e) {
     if (e instanceof UuidConstraintError) {
-      return `constraint ${e.constraint} ${e.uuid}`;
+      return `constraint ${e.constraint}`;
     }
     if (e instanceof UuidSyntaxError) {
       return `syntax ${e.reason} ${String(e.index)}`;
@@ -186,38 +186,21 @@ describe('a UUID read from the octets of its text', () => {
     expect(differing).toEqual([]);
   });
 
-  it('a refusal by a constraint carries the UUID the octets name', () => {
+  it('a refusal by a constraint names the option and holds no UUID', () => {
     const refusal = refusalOf(() => V7_ONLY.parse(ascii(V1.toUpperCase())));
-    expect(refusal).toEqual(
-      expect.objectContaining({ name: 'UuidConstraintError', constraint: 'VERSIONS', uuid: V1 }),
-    );
+    expect(refusal).toEqual(new UuidConstraintError('VERSIONS'));
+    expect(refusal).not.toHaveProperty('uuid');
   });
 
   it.each<readonly [string, Uint8Array, string]>([
-    ['short', ascii('f81d4fae'), 'expected 36 octets, found 8 in "f81d4fae"'],
-    ['none', new Uint8Array(0), 'expected 36 octets, found 0 in ""'],
-    [
-      'long',
-      ascii(`${VALID}${'0'.repeat(100)}`),
-      'expected 36 octets, found 136 in "f81d4fae-7dec-11d0-a765-00a0c91e6bf60000..."',
-    ],
-    [
-      'beyond ASCII',
-      utf8('é81d4fae'),
-      'expected a hexadecimal digit at index 0 in "\u00e981d4fae"',
-    ],
-    [
-      'a line of a log',
-      ascii('f81d4fae\n[INFO] "forged"'),
-      'expected \'-\' at index 8 in "f81d4fae\\u000A[INFO] \\u0022forged\\u0022"',
-    ],
-    [
-      'no UTF-8',
-      Uint8Array.from([0xff, 0x00]),
-      'expected a hexadecimal digit at index 0 in "\ufffd\\u0000"',
-    ],
+    ['short', ascii('f81d4fae'), 'expected 36 octets, found 8'],
+    ['none', new Uint8Array(0), 'expected 36 octets, found 0'],
+    ['long', ascii(`${VALID}${'0'.repeat(100)}`), 'expected 36 octets, found 136'],
+    ['beyond ASCII', utf8('\u00e981d4fae'), 'expected a hexadecimal digit at index 0'],
+    ['a line of a log', ascii('f81d4fae\n[INFO] "forged"'), 'expected a hyphen at index 8'],
+    ['no UTF-8', Uint8Array.from([0xff, 0x00]), 'expected a hexadecimal digit at index 0'],
   ])(
-    'the message of a refusal of octets, %s, quotes the text their UTF-8 encodes',
+    'the message of a refusal of octets, %s, states the index or the length alone',
     (_name, octets, message) => {
       expect(refusalOf(() => parseUuid(octets))).toEqual(
         expect.objectContaining({ name: 'UuidSyntaxError', message }),

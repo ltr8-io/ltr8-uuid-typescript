@@ -70,7 +70,7 @@ export function uuidVersion(uuid: Uuid): number | undefined {
 }
 
 /** The four bits a version is held in, whatever the variant: a version only in `IETF`. */
-export function versionField(uuid: Uuid): number {
+function versionField(uuid: Uuid): number {
   return digitAt(uuid, VERSION);
 }
 

@@ -2,8 +2,8 @@
 
 A TypeScript library for UUIDs, the Universally Unique Identifiers of RFC 9562. Its runtime
 dependencies are of the ltr8 family alone. It has one, `@ltr8/unicode-units`, which counts a text
-in code points and quotes a refused one, and `scripts/smoke.sh` checks that the archive installs
-nothing but itself and that.
+in code points, and `scripts/smoke.sh` checks that the archive installs nothing but itself and
+that.
 
 `README.md` is the account a consumer reads.
 
@@ -200,9 +200,11 @@ Each is easy to break silently; the test that holds it is named.
 - **No UUID is made**: nothing here reads a clock, draws at random or hashes (`surface.test.ts`).
 - **A refusal as data is the one the error carries**, of the functions and of a parser alike
   (`refusal.test.ts`).
-- **What a message quotes of a refused text is ltr8-unicode-units' quotation**, safe to log: at
-  most 40 code points, of a string or of the text a `Uint8Array`'s UTF-8 encodes, escaped by its
-  frozen set, and nothing of the text beyond it (`quoting.test.ts`, `refusal-message.test.ts`).
+- **A refusal holds nothing of the input**, and is safe to log: its message states the reason,
+  the index and a length, or the option that refused, and no message, field or cause holds a
+  character or an octet of the text, nor the UUID a constraint refused, its variant or its version.
+  A caller that shows its text quotes it with ltr8-unicode-units' `quote` (`no-input.test.ts`,
+  `refusal-message.test.ts`).
 - **Every case of the hub's suite runs and passes, skipping none** (`test/hub/uuid.test.ts`). The
   test asserts how many there are. A failing case is a defect of the library or of the case, and
   either is an issue at the hub: neither the reader nor the case is bent to pass.

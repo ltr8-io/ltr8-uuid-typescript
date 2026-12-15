@@ -12,7 +12,7 @@ import {
 
 /**
  * A refusal answered as data is the refusal thrown: the same reason and index, or the same
- * constraint and UUID, of a string and of octets, and nothing of a text that is read.
+ * constraint, of a string and of octets, and nothing of a text that is read.
  */
 
 /** What a raising read threw, as the data a refusal function answers, or `undefined` if it read. */
@@ -24,7 +24,7 @@ function thrownBy(read: () => unknown): UuidRefusal | undefined {
       return { reason: e.reason, index: e.index };
     }
     if (e instanceof UuidConstraintError) {
-      return { constraint: e.constraint, uuid: e.uuid };
+      return { constraint: e.constraint };
     }
     throw e;
   }
@@ -264,21 +264,17 @@ describe("a parser's refusal", () => {
     }
   });
 
-  it('names the option and the UUID where the text is a UUID', () => {
+  it('names the option alone where the text is a UUID', () => {
     const upper = V4.toUpperCase();
     const byVersion = uuidParser({ versions: [7] }).refusal(upper);
-    expect(byVersion).toEqual({ constraint: 'VERSIONS', uuid: V4 });
+    expect(byVersion).toEqual({ constraint: 'VERSIONS' });
     expect(Object.isFrozen(byVersion)).toBe(true);
     expect(uuidParser({ versions: [7] }).refusal(octetsOf(upper))).toEqual(byVersion);
     // The variant is judged first, and `versions` refuses a UUID that has no version.
     expect(uuidParser({ variants: ['IETF'], versions: [7] }).refusal(NIL)).toEqual({
       constraint: 'VARIANTS',
-      uuid: NIL,
     });
-    expect(uuidParser({ versions: [7] }).refusal(NIL)).toEqual({
-      constraint: 'VERSIONS',
-      uuid: NIL,
-    });
+    expect(uuidParser({ versions: [7] }).refusal(NIL)).toEqual({ constraint: 'VERSIONS' });
     expect(uuidParser({ versions: [7] }).refusal(V7)).toBeUndefined();
   });
 
@@ -290,7 +286,7 @@ describe("a parser's refusal", () => {
 
   it('is called alone', () => {
     const { refusal } = uuidParser({ versions: [7] });
-    expect(refusal(V4)).toEqual({ constraint: 'VERSIONS', uuid: V4 });
+    expect(refusal(V4)).toEqual({ constraint: 'VERSIONS' });
   });
 
   it('throws a TypeError for what is no text, as parse does', () => {

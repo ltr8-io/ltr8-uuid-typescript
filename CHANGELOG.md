@@ -4,6 +4,18 @@ What each version of `@ltr8/uuid` changed. The versions are the project's, the s
 
 ## Unreleased
 
+A refusal holds nothing of the input (ltr8-io/ltr8-uuid#35). This breaks:
+
+- `UuidConstraintError.uuid` and the `uuid` of a `UuidConstraintRefusal` are removed, and
+  `UuidConstraintError`'s constructor takes the constraint alone. A caller that wants the UUID
+  refused reads it from its own text with `parseUuid`.
+- A message no longer quotes the text, and a constraint's message no longer names the UUID, its
+  variant or its version. `expected '-' at index 8 in "f81d4fae7dec-…"` is now
+  `expected a hyphen at index 8`, and `… is version 4, which is not admitted` is now
+  `the UUID has no version the option versions admits`. A caller that shows its text quotes it
+  itself, with `@ltr8/unicode-units`' `quote`. A message is for reading and no case states it, so
+  a caller that matched one matches `reason`, `index` or `constraint` instead.
+
 The first release. It reads and writes the UUIDs of RFC 9562. Its declarations need TypeScript 5.7
-or later. It depends on `@ltr8/unicode-units`, and a refusal quotes the text by that library's
-quotation.
+or later. It depends on `@ltr8/unicode-units`, which counts a refused text's length in code
+points.
