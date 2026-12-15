@@ -77,9 +77,12 @@ UTF-16 units of a string and octets of a `Uint8Array`:
 | `SEPARATOR` | a character other than a hyphen, where one belongs          | that character                             |
 | `LENGTH`    | the form is kept so far as it goes, and is not 36 long      | where the text ends, or the 37th character |
 
+A minor version may add a reason; a caller that matches every reason keeps a default case.
+
 A UUID that a parser's options refuse is a `UuidConstraintError`, a `RangeError`, with the
-`constraint` and the UUID. `uuidRefusal`, and a parser's `refusal`, answer the same as frozen data
-and make no error; `tryParseUuid` and `isValidUuid` throw nothing, whatever they are given.
+`constraint` and the UUID. A minor version may add a constraint; a caller that matches every
+constraint keeps a default case. `uuidRefusal`, and a parser's `refusal`, answer the same as frozen
+data and make no error; `tryParseUuid` and `isValidUuid` throw nothing, whatever they are given.
 
 ## Requirements
 
