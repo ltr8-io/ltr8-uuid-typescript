@@ -12,6 +12,8 @@ import type { Uuid } from './uuid.js';
  * - `DIGIT`: a character where a hexadecimal digit belongs that is not one of `0`-`9`, `a`-`f`
  *   or `A`-`F`. A hyphen out of place, and a digit of any other script, are refused as this.
  *   Every character before it is as the form requires.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type UuidSyntaxReason = 'LENGTH' | 'SEPARATOR' | 'DIGIT';
 
@@ -26,6 +28,9 @@ export type UuidSyntaxReason = 'LENGTH' | 'SEPARATOR' | 'DIGIT';
  * So a UUID of another variant than `IETF` is refused by `VARIANTS` where that option is set
  * and does not list its variant, and by `VERSIONS` otherwise; `uuidVersion` of the UUID refused
  * says which of the two refusals of `VERSIONS` it is.
+ *
+ * A minor version may add a constraint;
+ * a caller that matches every constraint keeps a default case.
  */
 export type UuidConstraint = 'VARIANTS' | 'VERSIONS';
 

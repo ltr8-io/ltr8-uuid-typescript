@@ -38,6 +38,8 @@ export type UuidOption = 'variants' | 'versions';
  * - `CONFLICT`: the option and {@link UuidOptionViolation.other} admit no UUID between them:
  *   `versions` is set while `variants` is set without `IETF`, the only variant in which a UUID
  *   has a version.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type UuidOptionRule = 'EMPTY' | 'OUT_OF_RANGE' | 'CONFLICT';
 
