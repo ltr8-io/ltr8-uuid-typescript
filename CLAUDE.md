@@ -1,7 +1,9 @@
 # @ltr8/uuid — RFC 9562 UUIDs
 
-A TypeScript library for UUIDs, the Universally Unique Identifiers of RFC 9562. It depends on
-nothing.
+A TypeScript library for UUIDs, the Universally Unique Identifiers of RFC 9562. Its runtime
+dependencies are of the ltr8 family alone. It has one, `@ltr8/unicode-units`, which counts a text
+in code points and quotes a refused one, and `scripts/smoke.sh` checks that the archive installs
+nothing but itself and that.
 
 `README.md` is the account a consumer reads.
 
@@ -157,8 +159,8 @@ publisher fails its last step with E401.
 
 ## Conventions
 
-- No runtime dependency. Node 24 or later and current browsers: no Node built-in and no DOM API in
-  `src/`, which `tsconfig.json`'s empty `types` enforces.
+- No runtime dependency outside the ltr8 family. Node 24 or later and current browsers: no Node
+  built-in and no DOM API in `src/`, which `tsconfig.json`'s empty `types` enforces.
 - Functions over plain data.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue.
@@ -198,9 +200,9 @@ Each is easy to break silently; the test that holds it is named.
 - **No UUID is made**: nothing here reads a clock, draws at random or hashes (`surface.test.ts`).
 - **A refusal as data is the one the error carries**, of the functions and of a parser alike
   (`refusal.test.ts`).
-- **What a message quotes of a refused text is safe to log**: at most 40 code points of a string and
-  40 octets of a `Uint8Array`, with controls, format characters, line separators and lone surrogates
-  escaped (`quoting.test.ts`, `refusal-message.test.ts`).
+- **What a message quotes of a refused text is ltr8-unicode-units' quotation**, safe to log: at
+  most 40 code points, of a string or of the text a `Uint8Array`'s UTF-8 encodes, escaped by its
+  frozen set, and nothing of the text beyond it (`quoting.test.ts`, `refusal-message.test.ts`).
 - **Every case of the hub's suite runs and passes, skipping none** (`test/hub/uuid.test.ts`). The
   test asserts how many there are. A failing case is a defect of the library or of the case, and
   either is an issue at the hub: neither the reader nor the case is bent to pass.

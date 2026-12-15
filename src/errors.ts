@@ -1,4 +1,4 @@
-import { quote } from './quoting.js';
+import { codePointLength, quote } from '@ltr8/unicode-units';
 import { uuidVariant, versionField } from './fields.js';
 import type { Uuid } from './uuid.js';
 
@@ -69,10 +69,11 @@ export type UuidRefusal = UuidSyntaxRefusal | UuidConstraintRefusal;
  * Thrown by `parseUuid`, and by the `parse` of a parser made by `uuidParser`, when the text is
  * not a UUID's 36-character form, and by nothing else. {@link reason} and {@link index} say what
  * was wrong and where, and are the same in every port of this library. The message is for
- * reading and may change: it quotes the text as every `ltr8-*` library does,
- * its first 40 code points, escaping each control, format and separator character, a lone
- * surrogate, `"` and `\`, so that no text can break or forge a line of a log. Of octets it quotes the
- * first 40, each as the character of its value.
+ * reading and may change: it quotes the text by ltr8-unicode-units' quotation, as every `ltr8-*`
+ * library does, its first 40 code points, escaping each control, separator and invisible
+ * character, a lone surrogate, `"` and `\` by a frozen set, so that no text can break or forge a
+ * line of a log, and holds nothing of the text beyond the quotation. Octets are quoted as the text
+ * their UTF-8 encodes, each maximal subpart that is not UTF-8 one U+FFFD.
  */
 export class UuidSyntaxError extends SyntaxError {
   override readonly name = 'UuidSyntaxError';
@@ -139,23 +140,7 @@ function message(reason: UuidSyntaxReason, index: number, text: string | Uint8Ar
       return `expected a hexadecimal digit at index ${String(index)}${quoted}`;
     case 'LENGTH':
       return typeof text === 'string'
-        ? `expected 36 characters, found ${String(codePoints(text))}${quoted}`
+        ? `expected 36 characters, found ${String(codePointLength(text))}${quoted}`
         : `expected 36 octets, found ${String(text.length)}${quoted}`;
   }
-}
-
-/** The code points of the text, a surrogate that is no half of a pair counting as one. */
-function codePoints(text: string): number {
-  let count = 0;
-  for (let i = 0; i < text.length; i++) {
-    const unit = text.charCodeAt(i);
-    if (unit >= 0xd800 && unit <= 0xdbff && i + 1 < text.length) {
-      const next = text.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        i++;
-      }
-    }
-    count++;
-  }
-  return count;
 }
