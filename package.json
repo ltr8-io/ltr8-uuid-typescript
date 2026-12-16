@@ -16,7 +16,7 @@
     "guid",
     "identifier"
   ],
-  "homepage": "https://github.com/ltr8-io/ltr8-uuid-typescript#readme",
+  "homepage": "https://ltr8.io/uuid/typescript/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ltr8-io/ltr8-uuid-typescript.git"
