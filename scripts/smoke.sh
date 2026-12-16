@@ -37,6 +37,7 @@ const expected = [
   'UuidConstraintError',
   'UuidSyntaxError',
   'compareUuids',
+  'isUuidParserError',
   'isValidUuid',
   'parseUuid',
   'tryParseUuid',

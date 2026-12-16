@@ -5,6 +5,13 @@ port; its patch is this port's own.
 
 ## Unreleased
 
+Every refusal of a parse is a `UuidParserError`, the type `UuidSyntaxError | UuidConstraintError`,
+and `isUuidParserError(e)` tells one from anything else thrown, as catching the Java's
+`UuidParserException` does (ltr8-io/ltr8-uuid#45). Each kind keeps its host class, a `SyntaxError`
+or a `RangeError`, and nothing a read throws or answers changes. A minor version may add a kind of
+refusal, as it may a reason, so a caller that matches every kind keeps a default case. No refusal
+of this library is a limit, a refusal no option moves, so it has no kind for one.
+
 A refusal holds nothing of the input (ltr8-io/ltr8-uuid#35). This breaks:
 
 - `UuidConstraintError.uuid` and the `uuid` of a `UuidConstraintRefusal` are removed, and
