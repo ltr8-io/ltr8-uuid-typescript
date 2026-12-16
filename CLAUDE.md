@@ -206,6 +206,9 @@ Each is easy to break silently; the test that holds it is named.
 - **No UUID is made**: nothing here reads a clock, draws at random or hashes (`surface.test.ts`).
 - **A refusal as data is the one the error carries**, of the functions and of a parser alike
   (`refusal.test.ts`).
+- **Every refusal of a parse is a `UuidParserError`**, a union of the kinds with no class of its
+  own, and `isUuidParserError` is true of each kind and of nothing else (`parser-error.test.ts`).
+  No refusal of this library is a limit, as the hub's README lists none (`test/hub/uuid.test.ts`).
 - **A refusal holds nothing of the input**, and is safe to log: its message states the reason,
   the index and a length, or the option that refused, and no message, field or cause holds a
   character or an octet of the text, nor the UUID a constraint refused, its variant or its version.

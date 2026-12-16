@@ -41,6 +41,7 @@ import {
   octetsOf,
   outcomeOf,
   type Question,
+  suiteLimits,
   utf8Index,
 } from './suite.js';
 
@@ -282,6 +283,18 @@ function judge(c: HubCase): string[] {
 const COUNTS: Counts = { run: 1813, skipped: {} };
 
 describeHubSuite(HUB, { uuid: FORMAT }, judge, COUNTS);
+
+/**
+ * The README's list of limits, mapped onto this library's kinds of refusal: it has no limit kind,
+ * so the list is empty, and no case is refused for a limit.
+ */
+describe(`${HUB}'s limits`, () => {
+  const where = hubCases(HUB);
+  it.skipIf('missing' in where)('are none, so no case is refused for one', () => {
+    if ('missing' in where) return;
+    expect(suiteLimits(where.directory)).toEqual([]);
+  });
+});
 
 /**
  * The README's order: by the 16 octets as unsigned numbers, the first most significant, which is
