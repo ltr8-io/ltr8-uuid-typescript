@@ -85,6 +85,24 @@ matches every constraint keeps a default case. `uuidRefusal`, and a parser's `re
 same as frozen data and make no error; `tryParseUuid` and `isValidUuid` throw nothing, whatever
 they are given.
 
+Either is a `UuidParserError`, the type `UuidSyntaxError | UuidConstraintError`, and
+`isUuidParserError(e)` tells one from anything else thrown, such as the `RangeError` of options no
+parser can be made with. `instanceof` narrows over the union. A minor version may add a kind of
+refusal, as it may a reason, so a caller that matches every kind keeps a default case.
+
+```ts
+try {
+  parser.parse(text);
+} catch (e) {
+  if (!isUuidParserError(e)) throw e;
+  if (e instanceof UuidSyntaxError) {
+    e.reason; // 'LENGTH', 'SEPARATOR' or 'DIGIT'
+  } else if (e instanceof UuidConstraintError) {
+    e.constraint; // 'VARIANTS' or 'VERSIONS'
+  }
+}
+```
+
 A refusal holds nothing of the input, and is safe to log. Its message states the reason, the index
 and, for `LENGTH`, the length found, or the option that refused; no message, field or cause holds a
 character or an octet of the text, nor the UUID a constraint refused, its variant or its version. A

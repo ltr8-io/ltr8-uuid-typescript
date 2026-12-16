@@ -41,10 +41,12 @@ export {
 
 // Why and where a text was refused, and which option refused a UUID: thrown, and as data.
 export {
+  isUuidParserError,
   UuidConstraintError,
   UuidSyntaxError,
   type UuidConstraint,
   type UuidConstraintRefusal,
+  type UuidParserError,
   type UuidRefusal,
   type UuidSyntaxReason,
   type UuidSyntaxRefusal,

@@ -28,6 +28,7 @@ describe('the surface of the library', () => {
         'uuidVariant',
         'uuidVersion',
         // A refusal.
+        'isUuidParserError',
         'UuidConstraintError',
         'UuidSyntaxError',
       ].sort(),
@@ -88,6 +89,8 @@ describe('no UUID is made', () => {
       uuidVersion: () => library.uuidVersion(library.MAX_UUID),
       UuidConstraintError: () => new library.UuidConstraintError('VARIANTS'),
       UuidSyntaxError: () => new library.UuidSyntaxError('LENGTH', 0, ''),
+      isUuidParserError: () =>
+        library.isUuidParserError(new library.UuidConstraintError('VARIANTS')),
     };
     const functions = Object.entries(library).filter(([, value]) => typeof value === 'function');
     expect(Object.keys(asked).sort()).toEqual(functions.map(([name]) => name).sort());

@@ -11,7 +11,8 @@ import { codePointLength } from '@ltr8/unicode-units';
  *   or `A`-`F`. A hyphen out of place, and a digit of any other script, are refused as this.
  *   Every character before it is as the form requires.
  *
- * A minor version may add a reason; a caller that matches every reason keeps a default case.
+ * A minor version may add a reason, or a kind of refusal ({@link UuidParserError}); a caller that
+ * matches every reason keeps a default case.
  */
 export type UuidSyntaxReason = 'LENGTH' | 'SEPARATOR' | 'DIGIT';
 
@@ -27,8 +28,8 @@ export type UuidSyntaxReason = 'LENGTH' | 'SEPARATOR' | 'DIGIT';
  * and does not list its variant, and by `VERSIONS` otherwise; `uuidVersion` of the UUID the
  * caller's text names says which of the two refusals of `VERSIONS` it is.
  *
- * A minor version may add a constraint;
- * a caller that matches every constraint keeps a default case.
+ * A minor version may add a constraint, or a kind of refusal ({@link UuidParserError}); a caller
+ * that matches every constraint keeps a default case.
  */
 export type UuidConstraint = 'VARIANTS' | 'VERSIONS';
 
@@ -118,6 +119,25 @@ export class UuidConstraintError extends RangeError {
     );
     this.constraint = constraint;
   }
+}
+
+/**
+ * Every refusal of a text by `parseUuid` or a parser's `parse`: a {@link UuidSyntaxError} where
+ * the text is not a UUID's, a {@link UuidConstraintError} where an option refused the UUID it
+ * names. Each keeps its own host class, so the union has no class of its own;
+ * {@link isUuidParserError} stands for catching it, and `instanceof` narrows over it. A minor
+ * version may add a kind of refusal, as it may a reason; a caller that matches every kind keeps a
+ * default case.
+ */
+export type UuidParserError = UuidSyntaxError | UuidConstraintError;
+
+/**
+ * Whether `e` is a {@link UuidParserError}: one of its kinds, and not any other `SyntaxError` or
+ * `RangeError`, such as the `RangeError` of options no parser can be made with or of octets that
+ * are not 16. It throws nothing, whatever it is given.
+ */
+export function isUuidParserError(e: unknown): e is UuidParserError {
+  return e instanceof UuidSyntaxError || e instanceof UuidConstraintError;
 }
 
 function message(reason: UuidSyntaxReason, index: number, text: string | Uint8Array): string {
