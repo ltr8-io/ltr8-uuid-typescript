@@ -3,7 +3,7 @@
 What each version of `@ltr8/uuid` changed. Its `MAJOR.MINOR` is the project's, the same in every
 port; its patch is this port's own.
 
-## Unreleased
+## 1.0.0 - 2026-12-17
 
 The first release. It reads, writes and inspects the UUIDs of RFC 9562, and makes none
 ([ltr8-io/ltr8-uuid#16](https://github.com/ltr8-io/ltr8-uuid/issues/16)).
