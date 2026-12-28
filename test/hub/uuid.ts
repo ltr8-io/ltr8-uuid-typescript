@@ -53,34 +53,46 @@ export class CallerRefusal extends Error {
   }
 }
 
-function caller(kind: RefusalKind, name: string, more: Partial<PortRefusal> = {}): CallerRefusal {
-  return new CallerRefusal({ kind, name, ...more, caller: true });
+/** A refusal of the reader's caller refusal of a read, holding what the library handed it. */
+function read(
+  handed: { text: unknown; from: number; to: number; format: unknown },
+  kind: RefusalKind,
+  name: string,
+  more: Partial<PortRefusal> = {},
+): CallerRefusal {
+  return new CallerRefusal({ kind, name, ...more, caller: 'read', handed });
+}
+
+/** A refusal of the reader's caller refusal of a write. */
+function write(kind: RefusalKind, name: string, more: Partial<PortRefusal> = {}): CallerRefusal {
+  return new CallerRefusal({ kind, name, ...more, caller: 'write' });
 }
 
 /** The reader's read refusal: it answers what it is handed. */
 const READ: UuidReadRefusal = {
-  syntax: (_text, _from, _to, _format, reason, index) => caller('syntax', reason, { index }),
-  constraint: (_text, _from, _to, _format, constraint) => caller('constraint', constraint),
+  syntax: (text, from, to, format, reason, index) =>
+    read({ text, from, to, format }, 'syntax', reason, { index }),
+  constraint: (text, from, to, format, constraint) =>
+    read({ text, from, to, format }, 'constraint', constraint),
 };
 
 /** The reader's write refusal: it answers what it is handed. */
 const WRITE: UuidWriteRefusal = {
-  syntax: (_text, _format, reason, index) => caller('syntax', reason, { index }),
-  constraint: (_text, _format, constraint) => caller('constraint', constraint),
+  syntax: (_text, _format, reason, index) => write('syntax', reason, { index }),
+  constraint: (_text, _format, constraint) => write('constraint', constraint),
 };
 
 /** The library's refusal, or the reader's, in what was thrown. */
 function refusalOf(thrown: unknown): PortRefusal | undefined {
   if (thrown instanceof CallerRefusal) return thrown.refusal;
   if (thrown instanceof UuidSyntaxError) {
-    return { ...refusalFigures(thrown), kind: 'syntax', name: thrown.reason, caller: false };
+    return { ...refusalFigures(thrown), kind: 'syntax', name: thrown.reason };
   }
   if (thrown instanceof UuidConstraintError) {
     return {
       ...refusalFigures(thrown),
       kind: 'constraint',
       name: thrown.constraint,
-      caller: false,
     };
   }
   return undefined;
@@ -191,21 +203,21 @@ export const UUID: FormatAdapter = {
     reasons: { DIGIT: true, SEPARATOR: true, LENGTH: true },
     constraints: ['variants', 'versions'],
     writes: true,
+    writesValue: true,
   },
   factory: uuidFormat.name,
   make: (options, asCaller) =>
-    uuidFormat({
+    recorded(uuidFormat, {
       ...optionsOf(options),
       ...(asCaller ? { readRefusal: READ, writeRefusal: WRITE } : {}),
     }),
   standard: { name: 'STANDARD_UUID_FORMAT', format: STANDARD_UUID_FORMAT },
-  // Options no format is made of are a `RangeError`; a `UuidConstraintError` is one too, but no
-  // factory throws it.
-  refusesOptions: (thrown) =>
-    thrown instanceof RangeError && !(thrown instanceof UuidConstraintError),
+  // Options no format is made of are a `RangeError`, of that class itself: a `UuidConstraintError`
+  // is a subclass, which no factory throws.
+  optionsRefusal: RangeError,
   violations: {
     name: uuidOptionViolations.name,
-    refuses: (options) => uuidOptionViolations(optionsOf(options)).length > 0,
+    refuses: (options) => recorded(uuidOptionViolations, optionsOf(options)).length > 0,
   },
   reads: [
     { name: 'read', kind: 'raising' },
@@ -256,8 +268,10 @@ export const UUID: FormatAdapter = {
   refusal: refusalOf,
   value: (fields) => uuidFromBytes(octetsOfFields(fields)),
   valueFields: (held) => fieldsOfUuid(held as Uuid),
-  // Characters about a text such as would continue the form: a range is read from among them.
-  around: { before: 'a-', after: '0-0' },
+  // Characters about a text such as would continue the form, one beyond U+FFFF before it: a range
+  // is read from among them.
+  around: { before: 'a\u{1F600}-', after: '0-0' },
+  unasked: { options: 'the options the format was made with, which every read is held to' },
   more: conversion,
   moreRequired: (c) => [
     ...(asksValue(c) ? VALUE_FUNCTIONS : []),
@@ -374,5 +388,14 @@ export const COUNTS: Counts = { run: 1974, skipped: {}, asked: ASKED };
 
 /** The adapter of ltr8-uuid. */
 export function uuidAdapter(): Adapter {
-  return { hub: 'ltr8-uuid', exports: EXPORTS, formats: { uuid: UUID }, counts: COUNTS };
+  return {
+    hub: 'ltr8-uuid',
+    exports: EXPORTS,
+    formats: { uuid: UUID },
+    counts: COUNTS,
+    // The commit of the hub these figures are of, which scripts/fetch-references.sh fetches.
+    pin: '0312434b0b457065537b7e35dd4746d9bb98bfb6',
+    // A refusal's class name, the name of its reason or constraint, and its index.
+    refusalFields: { name: 'name', reason: 'name', constraint: 'name', index: 'figure' },
+  };
 }

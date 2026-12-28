@@ -173,12 +173,12 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-uuid, given a wrong answe
                 return original(...args);
               } catch (error) {
                 if (!(error instanceof CallerRefusal)) throw error;
-                throw new CallerRefusal(refusal(error.refusal.index ?? 0));
+                throw new CallerRefusal({ ...error.refusal, ...refusal(error.refusal.index ?? 0) });
               }
             }
           : original;
     const syntax = (name: string, moved: number) => (index: number) =>
-      ({ kind: 'syntax', name, index: index + moved, caller: true }) as const;
+      ({ kind: 'syntax', name, index: index + moved, caller: 'read' }) as const;
     expect(planted(c, 'read', handed(syntax('DIGIT', 0)))).toEqual([]);
     expect(planted(c, 'read', handed(syntax('DIGIT', 1)))).not.toEqual([]);
     expect(planted(c, 'read', handed(syntax('SEPARATOR', 0)))).not.toEqual([]);
@@ -187,7 +187,7 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-uuid, given a wrong answe
       planted(
         value,
         'write',
-        handed(() => ({ kind: 'constraint', name: 'VERSIONS', caller: true })),
+        handed(() => ({ kind: 'constraint', name: 'VERSIONS', caller: 'write' })),
       ),
     ).not.toEqual([]);
   });
@@ -250,20 +250,9 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-uuid, given a wrong answe
     expect(more({ ...c, written: other })).not.toEqual([]);
   });
 
-  it("fails options the library refuses with another kind of error than a factory's", () => {
+  // The shared reader plants the factory's other errors (its proofs of optionsRefusal).
+  it('fails options the judgement of options is planted to refuse none of', () => {
     const c = first((o) => o.refused?.options === true);
-    expect(withFormat(c, { refusesOptions: () => false })).not.toEqual([]);
-    // A factory that throws what is no refusal of the options: another error, or a refusal of a
-    // UUID, which is a RangeError too.
-    for (const thrown of [new TypeError('planted'), new UuidConstraintError('VERSIONS')]) {
-      const throwing = withFormat(c, {
-        make: (options, caller) => {
-          if (options !== undefined) throw thrown;
-          return UUID.make(options, caller);
-        },
-      });
-      expect(throwing, thrown.name).not.toEqual([]);
-    }
     expect(
       withFormat(c, { violations: { name: 'uuidOptionViolations', refuses: () => false } }),
     ).not.toEqual([]);
@@ -357,7 +346,8 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-uuid, given a wrong answe
         refusing((error) => Object.assign(error as object, { count: 7 })),
       );
       expect(faults, member).not.toEqual([]);
-      for (const fault of faults) expect(fault).toContain('a count, where the refusal holds none');
+      // The field is one no refusal lists, and the count is one where none is due.
+      expect(faults.join('\n')).toContain('a count, where the refusal holds none');
     }
   });
 
@@ -382,7 +372,7 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-uuid, given a wrong answe
       refusing((error) => Object.assign(error as object, { count: 7 })),
     );
     expect(faults).not.toEqual([]);
-    for (const fault of faults) expect(fault).toContain('a count, where the refusal holds none');
+    expect(faults.join('\n')).toContain('a count, where the refusal holds none');
   });
 
   it('fails a value read whose members are right where no function of the package made them', () => {

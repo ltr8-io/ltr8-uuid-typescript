@@ -67,24 +67,30 @@ contract this library's suite does not reach, each by a wrong answer it fails.
 `test/hub/uuid.ts` is this library's adapter: its format, its entry points, its refusals, the
 caller's refusals each read and write is asked through as well, the members of a UUID read and the
 conversion from the 16 octets, the package's exports set aside by name each with why, and the
-figures a run comes to (`COUNTS`). It calls each function of the package that makes a member of the
-value, and `uuidFromBytes`, through the reader's `recorded`, which tells the tally the function's
-own name and then calls it, and passes on every figure of a refusal the thrown error holds, by the
-reader's `refusalFigures`. Each case's judge tells a tally every entry point it asks, and is faulted
-for one the case's shape requires and it did not ask, and for one it asked that the shape does not
-require; the totals over the suite are held to exact figures, which change with the pin. The reader
-holds the package's exports both ways to the names it asks and those set aside.
+figures a run comes to (`COUNTS`) at the commit it states (`pin`). It makes the format and judges
+options through the reader's `recorded`, and calls each function of the package that makes a member
+of the value, and `uuidFromBytes`, through it as well: `recorded` tells the tally the function's own
+name and then calls it. It passes on every figure of a refusal the thrown error holds, by the
+reader's `refusalFigures`, and lists the fields a refusal holds (`refusalFields`), which the reader
+holds to nothing of the input. Its caller refusals state which side made them, the read's or the
+write's, and the read's keeps what the library handed it. Each case's judge tells a tally every
+entry point it asks, and is faulted for one the case's shape requires and it did not ask, and for
+one it asked that the shape does not require; the totals over the suite are held to exact figures,
+which change with the pin. The reader holds the package's exports both ways to the names it asks
+and those set aside.
 `test/hub/uuid.test.ts` runs the suite through it. It plants wrong answers of the library, and the
 test of each names the comparison that fails it: the reason, the kind, the index moved onto another
 character in every form, a syntax refusal with no index, an index where the case states none or on a
-constraint refusal, a count where none is due, and each member and conversion asked without the
-call. It holds the declarations, the README's list of limits and the differences empty, and the
+constraint refusal, a count where none is due, a caller refusal handed another reason, index or
+constraint, the judgement of options refusing none, and each member and conversion asked without
+the call. It holds the declarations, the README's list of limits and the differences empty, and the
 order of every UUID the suite accepts.
 The port declares no capability lacking. It finds the hub where `LTR8_HUB_UUID` names a checkout,
 or in the directory `LTR8_HUBS` names, or in `.references/hubs/`, or beside this repository. **A
 hub that is not found reads green**: its cases skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI
-and the release set it. The commit is pinned in `scripts/fetch-references.sh`, and moving it is a
-change like any other.
+and the release set it. The commit is pinned in `scripts/fetch-references.sh`, which writes it to
+`PIN` beside the cases; the adapter states the same commit, and a checkout at another is a fault.
+Moving it is a change like any other.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
