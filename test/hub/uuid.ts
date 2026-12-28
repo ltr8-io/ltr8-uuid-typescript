@@ -1,3 +1,6 @@
+import { Buffer } from 'node:buffer';
+import { createContext, runInContext } from 'node:vm';
+
 import {
   STANDARD_UUID_FORMAT,
   UuidConstraintError,
@@ -63,9 +66,26 @@ function read(
   return new CallerRefusal({ kind, name, ...more, caller: 'read', handed });
 }
 
-/** A refusal of the reader's caller refusal of a write. */
-function write(kind: RefusalKind, name: string, more: Partial<PortRefusal> = {}): CallerRefusal {
-  return new CallerRefusal({ kind, name, ...more, caller: 'write' });
+/**
+ * A refusal of the reader's caller refusal of a write, holding what the library handed it: the
+ * format, and of a write of a text refused as syntax, which only a write of a text reaches, the
+ * text it was given, all of which it reads. A constraint is handed the text the write would
+ * write, which the reader compares with none of a write of a value, so it is not kept.
+ */
+function write(
+  handed: { text?: string; format: unknown },
+  kind: RefusalKind,
+  name: string,
+  more: Partial<PortRefusal> = {},
+): CallerRefusal {
+  const { text, format } = handed;
+  return new CallerRefusal({
+    kind,
+    name,
+    ...more,
+    caller: 'write',
+    handed: text === undefined ? { format } : { text, from: 0, to: text.length, format },
+  });
 }
 
 /** The reader's read refusal: it answers what it is handed. */
@@ -78,8 +98,8 @@ const READ: UuidReadRefusal = {
 
 /** The reader's write refusal: it answers what it is handed. */
 const WRITE: UuidWriteRefusal = {
-  syntax: (_text, _format, reason, index) => write('syntax', reason, { index }),
-  constraint: (_text, _format, constraint) => write('constraint', constraint),
+  syntax: (text, format, reason, index) => write({ text, format }, 'syntax', reason, { index }),
+  constraint: (_text, format, constraint) => write({ format }, 'constraint', constraint),
 };
 
 /** The library's refusal, or the reader's, in what was thrown. */
@@ -171,6 +191,27 @@ function fieldsOfUuid(uuid: Uuid): Json {
     ...(time === undefined ? {} : { instant: time.epochNanoseconds.toString() }),
   };
 }
+
+/** The `Uint8Array` of another realm, whose views the library takes by the host's brand. */
+const OTHER_REALM = runInContext('Uint8Array', createContext()) as typeof Uint8Array;
+
+/**
+ * The host's other forms of octets, beside the plain `Uint8Array` and a view of it at an offset
+ * that the reader asks itself: each is a `Uint8Array` by the host's brand, which the library takes.
+ * It refuses with a `TypeError` what is none: a `DataView`, another typed array, an `ArrayBuffer`.
+ */
+const OCTET_FORMS: FormatAdapter['octetForms'] = [
+  { name: 'a Buffer', make: (octets) => Buffer.from(octets) },
+  {
+    name: 'a view of a SharedArrayBuffer',
+    make: (octets) => {
+      const view = new Uint8Array(new SharedArrayBuffer(octets.length + 3), 3, octets.length);
+      view.set(octets);
+      return view;
+    },
+  },
+  { name: 'a Uint8Array of another realm', make: (octets) => new OTHER_REALM(octets) },
+];
 
 /** Every UUID an accepted case reads, for the order, which no single case states. */
 export const ACCEPTED: Uuid[] = [];
@@ -271,6 +312,10 @@ export const UUID: FormatAdapter = {
   // Characters about a text such as would continue the form, one beyond U+FFFF before it: a range
   // is read from among them.
   around: { before: 'a\u{1F600}-', after: '0-0' },
+  octetForms: OCTET_FORMS,
+  // Octets about a range of octets that are no UTF-8: a lone continuation octet before, and a
+  // lead octet with nothing after it after, so that a read of all it is given is refused.
+  aroundOctets: { before: Uint8Array.of(0x61, 0x80, 0x2d), after: Uint8Array.of(0x30, 0x2d, 0xc3) },
   unasked: { options: 'the options the format was made with, which every read is held to' },
   more: conversion,
   moreRequired: (c) => [
@@ -285,10 +330,13 @@ export const UUID: FormatAdapter = {
  */
 const ASKED: Readonly<Record<string, number>> = {
   'isValid(UTF-8)': 4722,
+  'isValid(a Buffer)': 5211,
+  'isValid(a Uint8Array of another realm)': 5211,
   'isValid(a range of UTF-8)': 4722,
   'isValid(a range of a string)': 4728,
   'isValid(a range of octets)': 489,
   'isValid(a view of UTF-8)': 4722,
+  'isValid(a view of a SharedArrayBuffer)': 5211,
   'isValid(a view of octets)': 489,
   'isValid(octets)': 489,
   'isValid(string)': 4728,
@@ -300,62 +348,80 @@ const ASKED: Readonly<Record<string, number>> = {
   'read again': 70,
   'read back': 688,
   'read(UTF-8)': 4722,
+  'read(a Buffer)': 5211,
+  'read(a Uint8Array of another realm)': 5211,
   'read(a range of UTF-8)': 4722,
   'read(a range of a string)': 4728,
   'read(a range of octets)': 489,
   'read(a view of UTF-8)': 4722,
+  'read(a view of a SharedArrayBuffer)': 5211,
   'read(a view of octets)': 489,
   'read(octets)': 489,
   'read(string)': 4728,
   'readString(UTF-8)': 4722,
+  'readString(a Buffer)': 5211,
+  'readString(a Uint8Array of another realm)': 5211,
   'readString(a range of UTF-8)': 4722,
   'readString(a range of a string)': 4728,
   'readString(a range of octets)': 489,
   'readString(a view of UTF-8)': 4722,
+  'readString(a view of a SharedArrayBuffer)': 5211,
   'readString(a view of octets)': 489,
   'readString(octets)': 489,
   'readString(string)': 4728,
   'readValue(UTF-8)': 4722,
+  'readValue(a Buffer)': 5211,
+  'readValue(a Uint8Array of another realm)': 5211,
   'readValue(a range of UTF-8)': 4722,
   'readValue(a range of a string)': 4728,
   'readValue(a range of octets)': 489,
   'readValue(a view of UTF-8)': 4722,
+  'readValue(a view of a SharedArrayBuffer)': 5211,
   'readValue(a view of octets)': 489,
   'readValue(octets)': 489,
   'readValue(string)': 4728,
   'tryRead(UTF-8)': 4722,
+  'tryRead(a Buffer)': 5211,
+  'tryRead(a Uint8Array of another realm)': 5211,
   'tryRead(a range of UTF-8)': 4722,
   'tryRead(a range of a string)': 4728,
   'tryRead(a range of octets)': 489,
   'tryRead(a view of UTF-8)': 4722,
+  'tryRead(a view of a SharedArrayBuffer)': 5211,
   'tryRead(a view of octets)': 489,
   'tryRead(octets)': 489,
   'tryRead(string)': 4728,
   'tryReadString(UTF-8)': 4722,
+  'tryReadString(a Buffer)': 5211,
+  'tryReadString(a Uint8Array of another realm)': 5211,
   'tryReadString(a range of UTF-8)': 4722,
   'tryReadString(a range of a string)': 4728,
   'tryReadString(a range of octets)': 489,
   'tryReadString(a view of UTF-8)': 4722,
+  'tryReadString(a view of a SharedArrayBuffer)': 5211,
   'tryReadString(a view of octets)': 489,
   'tryReadString(octets)': 489,
   'tryReadString(string)': 4728,
   'tryReadValue(UTF-8)': 4722,
+  'tryReadValue(a Buffer)': 5211,
+  'tryReadValue(a Uint8Array of another realm)': 5211,
   'tryReadValue(a range of UTF-8)': 4722,
   'tryReadValue(a range of a string)': 4728,
   'tryReadValue(a range of octets)': 489,
   'tryReadValue(a view of UTF-8)': 4722,
+  'tryReadValue(a view of a SharedArrayBuffer)': 5211,
   'tryReadValue(a view of octets)': 489,
   'tryReadValue(octets)': 489,
   'tryReadValue(string)': 4728,
-  uuidEpochMilliseconds: 21736,
+  uuidEpochMilliseconds: 33910,
   uuidFormat: 24,
   uuidFromBytes: 688,
   uuidOptionViolations: 1790,
-  uuidTimestamp: 21736,
-  uuidTimestampField: 21736,
-  uuidToBytes: 21736,
-  uuidVariant: 21736,
-  uuidVersion: 21736,
+  uuidTimestamp: 33910,
+  uuidTimestampField: 33910,
+  uuidToBytes: 33910,
+  uuidVariant: 33910,
+  uuidVersion: 33910,
   write: 2429,
   'write again': 140,
   writeParts: 2429,

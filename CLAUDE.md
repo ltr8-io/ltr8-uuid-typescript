@@ -73,7 +73,9 @@ of the value, and `uuidFromBytes`, through it as well: `recorded` tells the tall
 name and then calls it. It passes on every figure of a refusal the thrown error holds, by the
 reader's `refusalFigures`, and lists the fields a refusal holds (`refusalFields`), which the reader
 holds to nothing of the input. Its caller refusals state which side made them, the read's or the
-write's, and the read's keeps what the library handed it. Each case's judge tells a tally every
+write's, and keep what the library handed them. It gives the host's other forms of octets the
+library takes, a `Buffer`, a view of a `SharedArrayBuffer` and a `Uint8Array` of another realm,
+and octets about a range of octets that are no UTF-8. Each case's judge tells a tally every
 entry point it asks, and is faulted for one the case's shape requires and it did not ask, and for
 one it asked that the shape does not require; the totals over the suite are held to exact figures,
 which change with the pin. The reader holds the package's exports both ways to the names it asks
