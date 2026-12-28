@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -9,16 +7,7 @@ import {
   uuidToBytes,
   type Uuid,
 } from '../../src/index.js';
-import * as PACKAGE from '../../src/index.js';
-import {
-  ACCEPTED,
-  CallerRefusal,
-  COUNTS,
-  REFUSALS,
-  UUID,
-  uuidAdapter,
-  VALUE_FUNCTIONS,
-} from './uuid.js';
+import { ACCEPTED, CallerRefusal, COUNTS, UUID, uuidAdapter, VALUE_FUNCTIONS } from './uuid.js';
 import {
   base16,
   describeHubSuite,
@@ -40,7 +29,7 @@ import {
 
 describeHubSuite(uuidAdapter());
 describeHubSuite({ ...uuidAdapter(), counts: { ...COUNTS, run: COUNTS.run - 1 } }, true);
-describeReaderProofs(uuidAdapter());
+describeReaderProofs(uuidAdapter(), []);
 
 const SUITE = hubCases('ltr8-uuid');
 const OPENED = 'directory' in SUITE ? openHub(uuidAdapter(), SUITE.directory) : undefined;
@@ -372,9 +361,7 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-uuid, given a wrong answe
     }
   });
 
-  // The contract's constraint refusal names no index, and the shared reader compares none of a
-  // constraint: this fails until the reader holds it, which is the shared reader's to add.
-  it.fails('fails a constraint refusal that holds an index', () => {
+  it('fails a constraint refusal that holds an index', () => {
     const c = first((o) => o.refused?.constraint === 'versions' && o.input !== undefined);
     const faults = planted(
       c,
@@ -382,6 +369,9 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-uuid, given a wrong answe
       refusing((error) => Object.assign(error as object, { index: 0 })),
     );
     expect(faults).not.toEqual([]);
+    for (const fault of faults) {
+      expect(fault).toContain('an index, where the refusal names no position');
+    }
   });
 
   it('fails a syntax refusal that holds a count', () => {
@@ -413,57 +403,6 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-uuid, given a wrong answe
       expect(unasked, name).toContain(
         `fault of the judge: it asked ${name}, which the case's shape does not ask`,
       );
-    }
-  });
-
-  it('tells the tally a function of the package only by calling it', () => {
-    const adapter = readFileSync(new URL('./uuid.ts', import.meta.url), 'utf8');
-    const told = adapter.match(/\bnoteAsked\(/g) ?? [];
-    expect(told.length, 'noteAsked is called in the recorder alone').toBe(1);
-    expect(adapter).toMatch(/\{\n {2}noteAsked\(fn\.name\);\n {2}return fn\(\.\.\.args\);\n\}/);
-  });
-});
-
-/** The package's exports no case asks, each with why. */
-const SET_ASIDE: Readonly<Record<string, string>> = {
-  NIL_UUID: "a constant, the RFC's nil UUID, held by test/field.test.ts",
-  MAX_UUID: "a constant, the RFC's max UUID, held by test/field.test.ts",
-  isUuidParserError: 'a type guard over the two refusals the reader maps by their classes',
-  UUID_READ_REFUSAL: 'what a format made with no read refusal throws by: the refusals mapped',
-  UUID_WRITE_REFUSAL: 'what a format made with no write refusal throws by: the refusals mapped',
-  compareUuids: "the order, asked by the test of ltr8-uuid's order below over every UUID read",
-};
-
-describe("the package's exports", () => {
-  it('are each asked by the reader, or set aside by name with why', () => {
-    const members = new Set(
-      [...UUID.reads.map((e) => e.name), ...(UUID.writes ?? []).flatMap((e) => [e.name, e.check])]
-        .concat([UUID.writeText?.name, UUID.writeText?.check])
-        .filter((name): name is string => name !== undefined),
-    );
-    // The names the tally holds that are no member of the format, and no note of the reader's.
-    const called = Object.keys(COUNTS.asked)
-      .map((name) => name.replace(/\(.*\)$/, '').replace(/ again$/, ''))
-      .filter((name) => !members.has(name) && name !== 'read back');
-    const asked = new Set([
-      ...called,
-      UUID.factory,
-      ...(UUID.standard === undefined ? [] : [UUID.standard.name]),
-      ...REFUSALS.map((refusal) => refusal.name),
-    ]);
-    expect(
-      [...asked].filter((name) => !(name in PACKAGE)),
-      'asked, and no export',
-    ).toEqual([]);
-    expect(
-      Object.keys(SET_ASIDE).filter((name) => asked.has(name)),
-      'asked and set aside',
-    ).toEqual([]);
-    expect(Object.keys(PACKAGE).sort()).toEqual([...asked, ...Object.keys(SET_ASIDE)].sort());
-    expect(UUID.standard?.format).toBe(PACKAGE.STANDARD_UUID_FORMAT);
-    expect(REFUSALS).toEqual([PACKAGE.UuidSyntaxError, PACKAGE.UuidConstraintError]);
-    for (const name of [...VALUE_FUNCTIONS, PACKAGE.uuidFromBytes.name]) {
-      expect(COUNTS.asked[name], name).toBeGreaterThan(0);
     }
   });
 });

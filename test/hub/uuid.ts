@@ -17,6 +17,7 @@ import {
   type UuidVariant,
   type UuidWriteRefusal,
 } from '../../src/index.js';
+import * as PACKAGE from '../../src/index.js';
 import {
   type Adapter,
   base16,
@@ -25,11 +26,13 @@ import {
   type HubCase,
   isFields,
   type Json,
-  noteAsked,
   octetsOf,
   type Options,
   outcomeOf,
+  type PackageExports,
   type PortRefusal,
+  recorded,
+  refusalFigures,
   type RefusalKind,
 } from './suite.js';
 
@@ -66,49 +69,21 @@ const WRITE: UuidWriteRefusal = {
   constraint: (_text, _format, constraint) => caller('constraint', constraint),
 };
 
-/** The fields of a refusal the reader compares, beside its kind and its name. */
-const REFUSAL_FIELDS = ['index', 'count', 'bound'] as const;
-
-/**
- * Every field of {@link REFUSAL_FIELDS} the thrown error holds, as it holds it, so that the reader
- * judges the library's refusal and not what this adapter passes on: a count or an index where none
- * is due is the library's, and the reader faults it.
- */
-function fieldsOfRefusal(thrown: object): Partial<PortRefusal> {
-  const out: Record<string, unknown> = {};
-  for (const field of REFUSAL_FIELDS) {
-    if (field in thrown) out[field] = Reflect.get(thrown, field);
-  }
-  return out;
-}
-
-/** The library's refusals, by the classes the reader maps, as its package exports them. */
-export const REFUSALS = [UuidSyntaxError, UuidConstraintError] as const;
-
 /** The library's refusal, or the reader's, in what was thrown. */
 function refusalOf(thrown: unknown): PortRefusal | undefined {
   if (thrown instanceof CallerRefusal) return thrown.refusal;
   if (thrown instanceof UuidSyntaxError) {
-    return { ...fieldsOfRefusal(thrown), kind: 'syntax', name: thrown.reason, caller: false };
+    return { ...refusalFigures(thrown), kind: 'syntax', name: thrown.reason, caller: false };
   }
   if (thrown instanceof UuidConstraintError) {
     return {
-      ...fieldsOfRefusal(thrown),
+      ...refusalFigures(thrown),
       kind: 'constraint',
       name: thrown.constraint,
       caller: false,
     };
   }
   return undefined;
-}
-
-/**
- * The answer of `fn`, a function of the package, told to the tally by the function's own name:
- * the name recorded is taken from the call made, and no name is recorded without the call.
- */
-function recorded<A extends readonly unknown[], R>(fn: (...args: A) => R, ...args: A): R {
-  noteAsked(fn.name);
-  return fn(...args);
 }
 
 /** A list a case's options hold, or `undefined` where the case does not set it. */
@@ -374,10 +349,30 @@ const ASKED: Readonly<Record<string, number>> = {
   writeString: 4728,
 };
 
+const REFUSAL_CLASS = "a class of the library's refusals, which the adapter maps by class";
+const LIBRARY_REFUSAL =
+  "what a format made with no caller's refusal throws by: each refusal the adapter maps";
+
+/** The package's exports the reader does not ask, each with why. */
+const EXPORTS: PackageExports = {
+  index: PACKAGE,
+  setAside: {
+    UuidSyntaxError: REFUSAL_CLASS,
+    UuidConstraintError: REFUSAL_CLASS,
+    UUID_READ_REFUSAL: LIBRARY_REFUSAL,
+    UUID_WRITE_REFUSAL: LIBRARY_REFUSAL,
+    NIL_UUID: "a constant, the RFC's nil UUID; test/field.test.ts asks it",
+    MAX_UUID: "a constant, the RFC's max UUID; test/field.test.ts asks it",
+    isUuidParserError: "a guard of the library's refusals; test/parser-error.test.ts asks it",
+    compareUuids:
+      'an order, which no case states; test/hub/uuid.test.ts asks it of every UUID read',
+  },
+};
+
 /** What the suite comes to at the pinned commit. It changes with the pin. */
 export const COUNTS: Counts = { run: 1974, skipped: {}, asked: ASKED };
 
 /** The adapter of ltr8-uuid. */
 export function uuidAdapter(): Adapter {
-  return { hub: 'ltr8-uuid', formats: { uuid: UUID }, counts: COUNTS };
+  return { hub: 'ltr8-uuid', exports: EXPORTS, formats: { uuid: UUID }, counts: COUNTS };
 }
