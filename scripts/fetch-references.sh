@@ -15,7 +15,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REF_DIR="$REPO_ROOT/.references"
 
 HUB_REPO="https://github.com/ltr8-io/ltr8-uuid"
-HUB_PIN="0e21886b31c3d2c972f33555da20d0f13a1b8be0"
+HUB_PIN="0312434b0b457065537b7e35dd4746d9bb98bfb6"
 
 if [ "${1:-}" = "--force" ]; then
   echo "==> --force: removing $REF_DIR"
@@ -43,13 +43,14 @@ fetch_pinned() {
   head="$(git -C "$path" rev-parse --verify --quiet HEAD || true)"
   if [ -n "$head" ] && [ "$head" = "$(git -C "$path" rev-parse --verify --quiet "$ref^{commit}" || true)" ]; then
     echo "==> $dir already at $ref"
-    return
+  else
+    echo "==> fetching $dir @ $ref"
+    git -C "$path" fetch --depth 1 --quiet origin "$ref"
+    git -C "$path" checkout --quiet --detach FETCH_HEAD
+    echo "    $dir -> $(git -C "$path" rev-parse --short HEAD)"
   fi
-
-  echo "==> fetching $dir @ $ref"
-  git -C "$path" fetch --depth 1 --quiet origin "$ref"
-  git -C "$path" checkout --quiet --detach FETCH_HEAD
-  echo "    $dir -> $(git -C "$path" rev-parse --short HEAD)"
+  # The commit checked out, beside the cases, which test/hub/ holds to the pin its adapter states.
+  git -C "$path" rev-parse HEAD >"$path/PIN"
 }
 
 fetch_pinned hubs/ltr8-uuid "$HUB_REPO" "$HUB_PIN" conformance

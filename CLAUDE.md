@@ -58,12 +58,41 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 CI runs the job on Node 24, the oldest `package.json` admits, and on the newest released line.
 
 `test/hub/` asks the library every case of the hub's conformance suite, through every entry point it
-gives the case's format; `test/hub/suite.ts` reads a suite to the contract in its `README.md`, and
-is the same file in every TypeScript port whose hub holds stated cases. It finds the hub where
-`LTR8_HUB_UUID` names a checkout, or in the directory `LTR8_HUBS` names, or in
-`.references/hubs/`, or beside this repository. **A hub that is not found reads green**: its cases
-skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it. The commit is pinned in
-`scripts/fetch-references.sh`, and moving it is a change like any other.
+gives the case's format. `test/hub/suite.ts` is the reader: it reads a suite to the contract in its
+`README.md`, at version 3 of the case format, and judges each case. It holds nothing of this
+library, so that another TypeScript port whose hub is at version 3 copies it unchanged, with its own
+tests `test/hub/suite.test.ts` and `test/hub/engine.test.ts`; its header says what a library's
+adapter gives. `test/hub/engine.test.ts` proves, by a small made-up library, each part of the
+contract this library's suite does not reach, each by a wrong answer it fails.
+`test/hub/uuid.ts` is this library's adapter: its format, its entry points, its refusals, the
+caller's refusals each read and write is asked through as well, the members of a UUID read and the
+conversion from the 16 octets, the package's exports set aside by name each with why, and the
+figures a run comes to (`COUNTS`) at the commit it states (`pin`). It makes the format and judges
+options through the reader's `recorded`, and calls each function of the package that makes a member
+of the value, and `uuidFromBytes`, through it as well: `recorded` tells the tally the function's own
+name and then calls it. It passes on every figure of a refusal the thrown error holds, by the
+reader's `refusalFigures`, and lists the fields a refusal holds (`refusalFields`), which the reader
+holds to nothing of the input. Its caller refusals state which side made them, the read's or the
+write's, and keep what the library handed them. It gives the host's other forms of octets the
+library takes, a `Buffer`, a view of a `SharedArrayBuffer` and a `Uint8Array` of another realm,
+and octets about a range of octets that are no UTF-8. Each case's judge tells a tally every
+entry point it asks, and is faulted for one the case's shape requires and it did not ask, and for
+one it asked that the shape does not require; the totals over the suite are held to exact figures,
+which change with the pin. The reader holds the package's exports both ways to the names it asks
+and those set aside.
+`test/hub/uuid.test.ts` runs the suite through it. It plants wrong answers of the library, and the
+test of each names the comparison that fails it: the reason, the kind, the index moved onto another
+character in every form, a syntax refusal with no index, an index where the case states none or on a
+constraint refusal, a count where none is due, a caller refusal handed another reason, index or
+constraint, the judgement of options refusing none, and each member and conversion asked without
+the call. It holds the declarations, the README's list of limits and the differences empty, and the
+order of every UUID the suite accepts.
+The port declares no capability lacking. It finds the hub where `LTR8_HUB_UUID` names a checkout,
+or in the directory `LTR8_HUBS` names, or in `.references/hubs/`, or beside this repository. **A
+hub that is not found reads green**: its cases skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI
+and the release set it. The commit is pinned in `scripts/fetch-references.sh`, which writes it to
+`PIN` beside the cases; the adapter states the same commit, and a checkout at another is a fault.
+Moving it is a change like any other.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
