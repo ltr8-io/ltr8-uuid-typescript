@@ -78,23 +78,30 @@ uuidFormat({ ...random.options }); // a format that reads and writes as it does
 | `readRefusal`  | what a refused read throws (A caller's refusal)      | the library's errors |
 | `writeRefusal` | what a refused write throws                          | the library's errors |
 
-`format.options` holds each list as it was given, frozen, and is absent where it was not given,
-since an unset list admits everything. An empty list, a version outside 0 to 15, and `versions`
-with `variants` that lack `IETF` admit no UUID, and are refused where the format is made, with a
-`RangeError`; an option of the wrong type with a `TypeError`. `uuidOptionViolations` answers every
-such fault as data. Each option is read once, where the format is made, and a list by index over
-one read of its length, so a change to it after changes nothing. No option changes what a write
-spells: a format writes RFC 9562's form in lower case.
+`format.options` holds each list as it was given, but a version of `-0` as `0`, frozen, and is
+absent where it was not given, since an unset list admits everything. An empty list, a version
+outside 0 to 15, and `versions` with `variants` that lack `IETF` admit no UUID, and are refused
+where the format is made, with a `RangeError`; an option of the wrong type with a `TypeError`.
+`uuidOptionViolations` answers every such fault as data. Each option is read once, where the
+format is made, and a list by index over one read of its length, so a change to it after changes
+nothing. No option changes what a write spells: a format writes RFC 9562's form in lower case.
 
 Each read takes a `string`, or a `Uint8Array` of the text's octets, and reads `from` to `to` of it,
 the whole where they are not given. An index is into the text given, from its start and not from
 `from`: UTF-16 units of a string and octets of a `Uint8Array`.
 
+What is a `Uint8Array` is judged by the host's brand alone, the getter of
+`%TypedArray%.prototype[Symbol.toStringTag]`, which runs none of the caller's code and throws for
+nothing. So a `Buffer`, a subclass, a `Uint8Array` of another realm and one with no prototype are
+octets, and a `DataView`, a `Float64Array` or a `Uint8ClampedArray` given `Uint8Array.prototype`
+is none, nor is a proxy, a revoked one included: a read throws a `TypeError` for what is no text,
+a quiet read answers `undefined` and a check `false`. `uuidFromBytes` judges its octets the same
+way.
+
 Octets are read as the host holds them: a view's buffer, offset and length through the host's own
-`%TypedArray%` getters, and each octet by index, so that no `length`, `subarray`, species or
-iterator of a subclass of the caller's is used. A view over a detached buffer, and a view out of
-its buffer's bounds, hold no octets, as a view of length 0 does. A proxy is no `Uint8Array`, a
-revoked one included: a read throws a `TypeError` for it and a check answers `false`.
+`%TypedArray%` getters, and each octet by index, so that no `buffer`, `byteOffset`, `length`,
+`subarray`, species or iterator of a subclass of the caller's is used. A view over a detached
+buffer, and a view out of its buffer's bounds, hold no octets, as a view of length 0 does.
 
 | Read                                       | Answers                                              |
 | ------------------------------------------ | ---------------------------------------------------- |
@@ -128,7 +135,8 @@ UUID.writeParts(115701791059898368n, 9223372036854775808n); // '019b0e2a-7c00-70
 A check never throws for the value it is given, but what the caller's own code throws: it answers
 `false` for what is no `Uuid`, no half or no string, where the write of the same throws a
 `TypeError`. A `Uuid` is a string of the lower-case form, so a string in upper case is none: a
-caller reads it first, or writes it with `writeString`. A half that is a `bigint` out of 0 to 2^64 - 1 is a `RangeError` from `writeParts`.
+caller reads it first, or writes it with `writeString`. A half that is a `bigint` out of 0 to
+2^64 - 1 is a `RangeError` from `writeParts`.
 
 A range is `from` and `to`, each a whole number or `undefined`, which is absent; `null` is no whole
 number, and is a `RangeError`, as a range out of the text is.

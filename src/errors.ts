@@ -95,10 +95,10 @@ export class UuidConstraintError extends RangeError {
 
 /**
  * Every error the library's own refusals throw: a {@link UuidSyntaxError} where the text is not a
- * UUID's, a {@link UuidConstraintError} where an option refused the UUID read or written. Each keeps its own host class, so the union has no class of its own;
- * {@link isUuidParserError} stands for catching it, and `instanceof` narrows over it. A minor
- * version may add a kind of refusal, as it may a reason; a caller that matches every kind keeps a
- * default case.
+ * UUID's, a {@link UuidConstraintError} where an option refused the UUID read or written. Each
+ * keeps its own host class, so the union has no class of its own; {@link isUuidParserError}
+ * stands for catching it, and `instanceof` narrows over it. A minor version may add a kind of
+ * refusal, as it may a reason; a caller that matches every kind keeps a default case.
  */
 export type UuidParserError = UuidSyntaxError | UuidConstraintError;
 

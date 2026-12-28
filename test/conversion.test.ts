@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { STANDARD_UUID_FORMAT, uuidFromBytes, uuidToBytes } from '../src/index.js';
 
@@ -80,6 +81,42 @@ describe('the conversions of a UUID', () => {
     const buffer = new Uint8Array(20).fill(0xee);
     buffer.set(octetsOf('f81d4fae7dec11d0a76500a0c91e6bf6'), 2);
     expect(uuidFromBytes(buffer.subarray(2, 18))).toBe('f81d4fae-7dec-11d0-a765-00a0c91e6bf6');
+  });
+
+  it('judges a Uint8Array by the host brand, and reads it through the host getters', () => {
+    const digits = 'f81d4fae7dec11d0a76500a0c91e6bf6';
+    const uuid = 'f81d4fae-7dec-11d0-a765-00a0c91e6bf6';
+    const other = new ArrayBuffer(4);
+    class Lying extends Uint8Array {
+      override get length() {
+        return 2;
+      }
+      override get buffer(): ArrayBuffer {
+        return other;
+      }
+      override get byteOffset() {
+        return 1;
+      }
+    }
+    const realm = vm.runInNewContext('new Uint8Array(16)') as Uint8Array;
+    realm.set(octetsOf(digits));
+    for (const octets of [
+      new Lying(octetsOf(digits)),
+      Buffer.from(octetsOf(digits)),
+      realm,
+      Object.setPrototypeOf(octetsOf(digits), null) as Uint8Array,
+    ]) {
+      expect(uuidFromBytes(octets)).toBe(uuid);
+    }
+    const forged = (view: object): Uint8Array =>
+      Object.setPrototypeOf(view, Uint8Array.prototype) as Uint8Array;
+    for (const notOctets of [
+      forged(new DataView(new ArrayBuffer(16))),
+      forged(Float64Array.from(octetsOf(digits))),
+      forged(new Uint8ClampedArray(octetsOf(digits))),
+    ]) {
+      expect(() => uuidFromBytes(notOctets)).toThrow(new TypeError('octets must be a Uint8Array'));
+    }
   });
 
   it.each([0, 1, 15, 17, 32])('refuses %i octets, which are not 16', (length) => {

@@ -217,10 +217,13 @@ Each is easy to break silently; the test that holds it is named.
 - **No UUID is made**: nothing here reads a clock, draws at random or hashes (`surface.test.ts`).
 - **A check never throws for the value it is given**, but what the caller's own code throws, and
   holds no `try`: ESLint refuses a `try` in `src/` (`format.test.ts`, `eslint.config.js`).
-- **Octets are read through the host's `%TypedArray%` getters**, and not a subclass's `length`,
-  `subarray`, species or iterator (`format.test.ts`).
-- **Every refusal the library's own refusals throw is a `UuidParserError`**, a union of the kinds with no class of its
-  own, and `isUuidParserError` is true of each kind and of nothing else (`parser-error.test.ts`).
+- **A `Uint8Array` is judged by the host's brand alone**, the `%TypedArray%` getter of
+  `Symbol.toStringTag`, with no `instanceof` and no `ArrayBuffer.isView`, and its octets are read
+  through the host's `%TypedArray%` getters, not a subclass's `buffer`, `byteOffset`, `length`,
+  `subarray`, species or iterator (`format.test.ts`, `conversion.test.ts`).
+- **Every refusal the library's own refusals throw is a `UuidParserError`**, a union of the kinds
+  with no class of its own, and `isUuidParserError` is true of each kind and of nothing else
+  (`parser-error.test.ts`).
   No refusal of this library is a limit, as the hub's README lists none (`test/hub/uuid.test.ts`).
 - **A refusal holds nothing of the input**, and is safe to log: its message states the reason,
   the index and a length, or the option that refused, and no message, field or cause holds a

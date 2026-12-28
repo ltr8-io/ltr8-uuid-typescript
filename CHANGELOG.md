@@ -49,13 +49,27 @@ What changed:
 - `options` holds each list as given, and is absent where it was not given: 1.0.0's parser
   answered an empty list for an option unset. A version of `-0` is held as `0`.
 - A message of an option no format can be made with says "format" where it said "parser".
-- Octets are read through the host's own `%TypedArray%` getters and by index, and not through a
-  subclass's `length`, `subarray`, species or iterator. A view over a detached buffer or out of its
-  buffer's bounds holds no octets.
+- What is a `Uint8Array` is judged by the host's brand alone, the getter of
+  `%TypedArray%.prototype[Symbol.toStringTag]`, by every read and by `uuidFromBytes`, and octets
+  are read through the host's own `%TypedArray%` getters and by index, not through a subclass's
+  `buffer`, `byteOffset`, `length`, `subarray`, species or iterator. The judgment runs none of the
+  caller's code and throws for nothing. A view over a detached buffer or out of its buffer's
+  bounds holds no octets. Against 1.0.0:
+  - A `Uint8Array` of another realm, one with a `null` prototype and one whose prototype is a
+    `Proxy` are read, where 1.0.0 took none of them for octets: its `parseUuid` and `uuidRefusal`
+    threw a `TypeError`, its `tryParseUuid` answered `undefined` and its `isValidUuid` `false`, and
+    `uuidFromBytes` threw a `TypeError`. No trap of the proxy is run, where 1.0.0 ran it.
+  - A `DataView`, a `Float64Array` or a `Uint8ClampedArray` given `Uint8Array.prototype` is no
+    text: a read throws a `TypeError`, a quiet read answers `undefined` and `isValid` `false`, and
+    `uuidFromBytes` throws a `TypeError`. 1.0.0 read a `Uint8ClampedArray`'s and a `Float64Array`'s
+    elements as octets, in its reads and in `uuidFromBytes`, and of the `DataView` threw a
+    `TypeError` from every read, `isValidUuid` and `tryParseUuid` among them.
+  - A subclass whose `buffer`, `byteOffset` and `length` lie is read as the octets it holds, where
+    1.0.0 read its `length`: a text it refused for `LENGTH`, and 16 octets that `uuidFromBytes`
+    refused with a `RangeError`, are now read.
 - Each option is read once, where the format is made, and a list by index over one read of its
   length, so no iterator of the caller's is called. A refusal's methods are read once, and called
   with the caller's object as `this`; a method changed after changes nothing.
-- The hub's suite is read at its commit `0e21886`, whose cases are those 1.0.0 was held to.
 
 `Uuid`, `NIL_UUID`, `MAX_UUID`, the functions of the value, the reasons, the constraints, the
 errors and `isUuidParserError` are unchanged.

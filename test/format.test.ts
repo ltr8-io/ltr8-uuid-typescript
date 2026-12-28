@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   MAX_UUID,
@@ -840,13 +841,20 @@ describe('octets are read through the host', () => {
     expect(refusalOf(STANDARD, wider)).toEqual({ reason: 'DIGIT', index: 0 });
   });
 
-  it('octets of a subclass are read through the host, and not its length, subarray or species', () => {
+  it('octets of a subclass are read through the host, not its own getters, subarray or species', () => {
+    const other = new ArrayBuffer(40);
     class Lying extends Uint8Array {
       static get [Symbol.species]() {
         return Array;
       }
       override get length() {
         return 1;
+      }
+      override get buffer(): ArrayBuffer {
+        return other;
+      }
+      override get byteOffset() {
+        return 2;
       }
       override subarray(): Uint8Array<ArrayBuffer> {
         return new Uint8Array(utf8(NIL_UUID));
@@ -865,6 +873,97 @@ describe('octets are read through the host', () => {
     expect(UUID_READ_REFUSAL.syntax(short, 0, 4, STANDARD, 'LENGTH', 4).message).toBe(
       'expected 36 octets, found 4',
     );
+  });
+
+  it('a Uint8Array is judged by the host brand: a forged view is no text, and no check throws', () => {
+    const forged = (view: object): Uint8Array => {
+      Object.setPrototypeOf(view, Uint8Array.prototype);
+      return view as unknown as Uint8Array;
+    };
+    const octets = utf8(V4);
+    // A Float64Array whose buffer's first 36 octets spell a UUID, and one whose elements do.
+    const spelling = new Float64Array(36);
+    new Uint8Array(spelling.buffer).set(octets);
+    const buffer = new ArrayBuffer(36);
+    new Uint8Array(buffer).set(octets);
+    const notTexts = [
+      forged(new DataView(buffer)),
+      forged(spelling),
+      forged(Float64Array.from(octets)),
+      forged(new Uint16Array(36)),
+      forged(new Uint8ClampedArray(octets)),
+      new Uint8ClampedArray(octets) as unknown as Uint8Array,
+      Object.create(Uint8Array.prototype) as Uint8Array,
+    ];
+    const format = uuidFormat({ readRefusal: NEVER_READ });
+    for (const notText of notTexts) {
+      for (const each of [STANDARD, format]) {
+        expect(each.isValid(notText)).toBe(false);
+        expect(each.isValid(notText, 0, 0)).toBe(false);
+        expect(each.tryRead(notText)).toBeUndefined();
+        expect(each.tryReadString(notText)).toBeUndefined();
+        expect(each.tryReadValue(notText, HALVES)).toBeUndefined();
+        expect(() => each.read(notText)).toThrow(
+          new TypeError('text must be a string or a Uint8Array'),
+        );
+        expect(() => each.readString(notText)).toThrow(TypeError);
+        expect(() => each.readValue(notText, HALVES)).toThrow(TypeError);
+        expect(() => each.read(notText, 0, 36)).toThrow(TypeError);
+      }
+      expect(() => uuidFromBytes(notText)).toThrow(new TypeError('octets must be a Uint8Array'));
+    }
+    class Sub extends Uint8Array {}
+    const realm = (source: string) => vm.runInNewContext(source) as Uint8Array;
+    const bytes = `[${[...octets].join(', ')}]`;
+    const texts = [
+      Buffer.from(octets),
+      new Sub(octets),
+      Object.setPrototypeOf(new Uint8Array(octets), null) as Uint8Array,
+      realm(`new Uint8Array(${bytes})`),
+      realm(`new Uint8Array(new Uint8Array([0x7e, ...${bytes}, 0x7e]).buffer, 1, 36)`),
+    ];
+    for (const text of texts) {
+      expect(STANDARD.read(text)).toBe(V4);
+      expect(STANDARD.tryRead(text)).toBe(V4);
+      expect(STANDARD.readString(text)).toBe(V4);
+      expect(STANDARD.tryReadString(text)).toBe(V4);
+      expect(STANDARD.readValue(text, HALVES)).toEqual(halvesOf(V4));
+      expect(STANDARD.tryReadValue(text, HALVES)).toEqual(halvesOf(V4));
+      expect(STANDARD.isValid(text)).toBe(true);
+      expect(refusalOf(STANDARD, text, 0, 35)).toEqual({ reason: 'LENGTH', index: 35 });
+    }
+    // Another realm's view is the caller's own text, handed to its refusal, and refused as any.
+    const foreign = realm(`new Uint8Array(new Uint8Array([0x7e, ...${bytes}]).buffer, 1, 36)`);
+    const versions = uuidFormat({ versions: [7], readRefusal: HANDING_READ });
+    const args = handed(() => versions.read(foreign));
+    expect(args[1]).toBe(foreign);
+    expect(args.slice(2)).toStrictEqual([0, 36, versions, 'VERSIONS', 'IETF', 4]);
+    expect(refusalOf(STANDARD, foreign, 1, 36)).toEqual({ reason: 'DIGIT', index: 8 });
+  });
+
+  it('a view whose prototype is a proxy is read, and runs no trap of the caller', () => {
+    let traps = 0;
+    const counting = new Proxy(Uint8Array.prototype, {
+      getPrototypeOf(target) {
+        traps++;
+        return Reflect.getPrototypeOf(target);
+      },
+      get(target, key, receiver) {
+        traps++;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    const view = Object.setPrototypeOf(new Uint8Array(utf8(V4)), counting) as Uint8Array;
+    const sixteen = Object.setPrototypeOf(uuidToBytes(STANDARD.read(V4)), counting) as Uint8Array;
+    expect([
+      STANDARD.isValid(view),
+      STANDARD.tryRead(view),
+      STANDARD.read(view),
+      STANDARD.readString(view, 0, 36),
+      STANDARD.tryReadValue(view, HALVES),
+      uuidFromBytes(sixteen),
+    ]).toEqual([true, V4, V4, V4, halvesOf(V4), V4]);
+    expect(traps).toBe(0);
   });
 
   it('an Array or a revoked proxy given as octets is no text', () => {

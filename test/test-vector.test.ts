@@ -10,9 +10,9 @@ import {
 } from '../src/index.js';
 
 /**
- * The examples and test vectors of RFC 9562, each read by `STANDARD_UUID_FORMAT.read` and answered as the RFC
- * states: the example of its section 4, the version 4 examples of section 4.2, the test vectors
- * of Appendix A and the version 8 examples of Appendix B.
+ * The examples and test vectors of RFC 9562, each read by `STANDARD_UUID_FORMAT.read` and
+ * answered as the RFC states: the example of its section 4, the version 4 examples of section
+ * 4.2, the test vectors of Appendix A and the version 8 examples of Appendix B.
  */
 
 /** Tuesday, February 22, 2022 2:22:22 PM GMT-05:00, which every time-based vector of Appendix A carries. */

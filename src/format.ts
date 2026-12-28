@@ -5,7 +5,7 @@ import {
   type UuidSyntaxReason,
 } from './errors.js';
 import type { UuidVariant } from './fields.js';
-import { octetsOf } from './octets.js';
+import { isUint8Array, octetsOf } from './octets.js';
 import { minted, type Uuid } from './uuid.js';
 
 /**
@@ -600,7 +600,10 @@ function faultAt(text: string | Uint8Array, from: number, to: number): number {
   return to - from === LENGTH ? -1 : end;
 }
 
-/** The reason for a refusal at `index`: a character within the first 36 is judged before the length. */
+/**
+ * The reason for a refusal at `index`: a character within the first 36 is judged before the
+ * length.
+ */
 function reasonAt(index: number, from: number, to: number): UuidSyntaxReason {
   if (index === from + Math.min(to - from, LENGTH)) {
     return 'LENGTH';
@@ -708,12 +711,13 @@ function answered<T>(value: T): T {
 }
 
 /**
- * Whether a value given as a text is one: a caller outside the type checker may give anything. An
- * object that only inherits from `Uint8Array` is an instance of it and no view, and a proxy is no
- * view, so neither is read.
+ * Whether a value given as a text is one: a caller outside the type checker may give anything. A
+ * `Uint8Array` is judged by the host's brand alone, so that a `Buffer`, a subclass and a view of
+ * another realm are read, and a `DataView` or another typed array given `Uint8Array.prototype`,
+ * or a proxy, is none. The judgment runs none of the caller's code and throws for nothing.
  */
 function isText(text: unknown): text is string | Uint8Array {
-  return typeof text === 'string' || (ArrayBuffer.isView(text) && text instanceof Uint8Array);
+  return typeof text === 'string' || isUint8Array(text);
 }
 
 function checkedText(text: unknown): string | Uint8Array {
