@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_UUID,
   NIL_UUID,
-  parseUuid,
+  STANDARD_UUID_FORMAT,
   uuidEpochMilliseconds,
   uuidTimestamp,
   uuidTimestampField,
@@ -49,7 +49,7 @@ function forms(uuid: Uuid): Forms {
 }
 
 function formsOf(text: string): Forms {
-  return forms(parseUuid(text));
+  return forms(STANDARD_UUID_FORMAT.read(text));
 }
 
 function present(field: bigint, milliseconds: number, nanoseconds: bigint): Forms {
@@ -139,7 +139,7 @@ const EDGES: readonly (readonly [string, Forms])[] = [
  */
 function timed(): readonly Uuid[] {
   const next = seeded(9562);
-  const uuids = EDGES.map(([text]) => parseUuid(text));
+  const uuids = EDGES.map(([text]) => STANDARD_UUID_FORMAT.read(text));
   for (const version of ['1', '6', '7']) {
     for (let i = 0; i < 1_000; i++) {
       let digits = '';
@@ -148,7 +148,7 @@ function timed(): readonly Uuid[] {
       }
       const variant = '89ab'.charAt(next() & 3);
       uuids.push(
-        parseUuid(
+        STANDARD_UUID_FORMAT.read(
           `${digits.slice(0, 8)}-${digits.slice(8, 12)}-${version}${digits.slice(13, 16)}-` +
             `${variant}${digits.slice(17, 20)}-${digits.slice(20)}`,
         ),
@@ -306,8 +306,10 @@ describe('the time a UUID carries', () => {
   });
 
   it('the time answered cannot be changed', () => {
-    expect(Object.isFrozen(uuidTimestamp(parseUuid('00000000-0000-7000-8000-000000000000')))).toBe(
-      true,
-    );
+    expect(
+      Object.isFrozen(
+        uuidTimestamp(STANDARD_UUID_FORMAT.read('00000000-0000-7000-8000-000000000000')),
+      ),
+    ).toBe(true);
   });
 });

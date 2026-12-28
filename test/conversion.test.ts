@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseUuid, uuidFromBytes, uuidToBytes } from '../src/index.js';
+import { STANDARD_UUID_FORMAT, uuidFromBytes, uuidToBytes } from '../src/index.js';
 
 /**
  * A UUID goes to and from its text and its 16 octets without losing a bit, the octets in network
@@ -28,15 +28,15 @@ function octetsOf(digits: string): Uint8Array {
 
 describe('the conversions of a UUID', () => {
   it.each(SAMPLES)('the text %s round trips', (text) => {
-    expect(parseUuid(text)).toBe(text);
+    expect(STANDARD_UUID_FORMAT.read(text)).toBe(text);
   });
 
   it.each(SAMPLES)('the octets of %s round trip', (text) => {
-    expect(uuidFromBytes(uuidToBytes(parseUuid(text)))).toBe(text);
+    expect(uuidFromBytes(uuidToBytes(STANDARD_UUID_FORMAT.read(text)))).toBe(text);
   });
 
   it.each(SAMPLES)('the octets of %s are the digits of the text in order', (text) => {
-    expect(hex(uuidToBytes(parseUuid(text)))).toBe(text.replaceAll('-', ''));
+    expect(hex(uuidToBytes(STANDARD_UUID_FORMAT.read(text)))).toBe(text.replaceAll('-', ''));
   });
 
   it('the first octet is the first two digits of the text', () => {
@@ -54,7 +54,7 @@ describe('the conversions of a UUID', () => {
 
   it('the UUID made from octets is the UUID parsed from their text', () => {
     expect(uuidFromBytes(octetsOf('f81d4fae7dec11d0a76500a0c91e6bf6'))).toBe(
-      parseUuid('F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6'),
+      STANDARD_UUID_FORMAT.read('F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6'),
     );
   });
 
@@ -66,12 +66,12 @@ describe('the conversions of a UUID', () => {
   });
 
   it('hands out a new array each call', () => {
-    const uuid = parseUuid('f81d4fae-7dec-11d0-a765-00a0c91e6bf6');
+    const uuid = STANDARD_UUID_FORMAT.read('f81d4fae-7dec-11d0-a765-00a0c91e6bf6');
     expect(uuidToBytes(uuid)).not.toBe(uuidToBytes(uuid));
   });
 
   it('changing the array handed out changes nothing', () => {
-    const uuid = parseUuid('f81d4fae-7dec-11d0-a765-00a0c91e6bf6');
+    const uuid = STANDARD_UUID_FORMAT.read('f81d4fae-7dec-11d0-a765-00a0c91e6bf6');
     uuidToBytes(uuid).fill(0);
     expect(hex(uuidToBytes(uuid))).toBe('f81d4fae7dec11d0a76500a0c91e6bf6');
   });
@@ -107,6 +107,8 @@ describe('the octets returned', () => {
     // What takes octets over an `ArrayBuffer` alone, as `Blob` and `crypto.subtle` do.
     const own = (octets: Uint8Array<ArrayBuffer>): boolean =>
       octets.buffer instanceof ArrayBuffer && octets.buffer.byteLength === octets.length;
-    expect(own(uuidToBytes(parseUuid('f81d4fae-7dec-11d0-a765-00a0c91e6bf6')))).toBe(true);
+    expect(
+      own(uuidToBytes(STANDARD_UUID_FORMAT.read('f81d4fae-7dec-11d0-a765-00a0c91e6bf6'))),
+    ).toBe(true);
   });
 });

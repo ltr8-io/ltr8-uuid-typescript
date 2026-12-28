@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseUuid, UuidSyntaxError } from '../src/index.js';
+import { STANDARD_UUID_FORMAT, UuidSyntaxError } from '../src/index.js';
 
 /**
  * A refusal's message can be logged whatever the text: it states the index, or the length found,
@@ -8,7 +8,7 @@ import { parseUuid, UuidSyntaxError } from '../src/index.js';
  */
 function messageOf(text: string): string {
   try {
-    parseUuid(text);
+    STANDARD_UUID_FORMAT.read(text);
   } catch (e) {
     if (e instanceof UuidSyntaxError) {
       return e.message;

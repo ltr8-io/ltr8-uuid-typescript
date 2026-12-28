@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_UUID,
   NIL_UUID,
-  parseUuid,
+  STANDARD_UUID_FORMAT,
   uuidVariant,
   uuidVersion,
   type UuidVariant,
@@ -38,34 +38,42 @@ const VARIANTS: readonly (readonly [string, UuidVariant])[] = [
 describe('the fields of a UUID', () => {
   it.each(NIBBLES)('the version %i is the first digit of the third group', (version) => {
     expect(
-      uuidVersion(parseUuid(`00000000-0000-${version.toString(16)}000-8000-000000000000`)),
+      uuidVersion(
+        STANDARD_UUID_FORMAT.read(`00000000-0000-${version.toString(16)}000-8000-000000000000`),
+      ),
     ).toBe(version);
   });
 
   it.each(NIBBLES)('the version %i is read whatever every other bit of the variant', (version) => {
     expect(
-      uuidVersion(parseUuid(`ffffffff-ffff-${version.toString(16)}fff-bfff-ffffffffffff`)),
+      uuidVersion(
+        STANDARD_UUID_FORMAT.read(`ffffffff-ffff-${version.toString(16)}fff-bfff-ffffffffffff`),
+      ),
     ).toBe(version);
   });
 
   it.each(NIBBLES)('the version is read from upper-case text, %i among them', (version) => {
     const text = `00000000-0000-${version.toString(16).toUpperCase()}000-B000-000000000000`;
-    expect(uuidVersion(parseUuid(text))).toBe(version);
+    expect(uuidVersion(STANDARD_UUID_FORMAT.read(text))).toBe(version);
   });
 
   it.each(VARIANTS)(
     'a fourth group starting %s, of the variant %s, has a version only in the variant of the RFC',
     (digit, variant) => {
-      expect(uuidVersion(parseUuid(`00000000-0000-7000-${digit}000-000000000000`))).toBe(
-        variant === 'IETF' ? 7 : undefined,
-      );
+      expect(
+        uuidVersion(STANDARD_UUID_FORMAT.read(`00000000-0000-7000-${digit}000-000000000000`)),
+      ).toBe(variant === 'IETF' ? 7 : undefined);
     },
   );
 
   it.each(NIBBLES)('no value %i of the version field is a version in another variant', (field) => {
     expect(
       ['0', '7', 'c', 'd', 'e', 'f'].map((digit) =>
-        uuidVersion(parseUuid(`01234567-89ab-${field.toString(16)}def-${digit}123-456789abcdef`)),
+        uuidVersion(
+          STANDARD_UUID_FORMAT.read(
+            `01234567-89ab-${field.toString(16)}def-${digit}123-456789abcdef`,
+          ),
+        ),
       ),
     ).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
   });
@@ -75,19 +83,25 @@ describe('the fields of a UUID', () => {
   });
 
   it.each(VARIANTS)('the variant of a fourth group starting %s is %s', (digit, variant) => {
-    expect(uuidVariant(parseUuid(`00000000-0000-0000-${digit}000-000000000000`))).toBe(variant);
+    expect(
+      uuidVariant(STANDARD_UUID_FORMAT.read(`00000000-0000-0000-${digit}000-000000000000`)),
+    ).toBe(variant);
   });
 
   it.each(VARIANTS)(
     'the variant digit %s is read as %s whatever every other bit',
     (digit, variant) => {
-      expect(uuidVariant(parseUuid(`ffffffff-ffff-ffff-${digit}fff-ffffffffffff`))).toBe(variant);
+      expect(
+        uuidVariant(STANDARD_UUID_FORMAT.read(`ffffffff-ffff-ffff-${digit}fff-ffffffffffff`)),
+      ).toBe(variant);
     },
   );
 
   it.each(VARIANTS)('the variant digit %s is read as %s from upper-case text', (digit, variant) => {
     expect(
-      uuidVariant(parseUuid(`00000000-0000-0000-${digit.toUpperCase()}000-000000000000`)),
+      uuidVariant(
+        STANDARD_UUID_FORMAT.read(`00000000-0000-0000-${digit.toUpperCase()}000-000000000000`),
+      ),
     ).toBe(variant);
   });
 
@@ -108,10 +122,10 @@ describe('the fields of a UUID', () => {
   });
 
   it('the text of nil parses to nil', () => {
-    expect(parseUuid('00000000-0000-0000-0000-000000000000')).toBe(NIL_UUID);
+    expect(STANDARD_UUID_FORMAT.read('00000000-0000-0000-0000-000000000000')).toBe(NIL_UUID);
   });
 
   it('the text of max parses to max', () => {
-    expect(parseUuid('FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF')).toBe(MAX_UUID);
+    expect(STANDARD_UUID_FORMAT.read('FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF')).toBe(MAX_UUID);
   });
 });

@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   isUuidParserError,
-  parseUuid,
   UuidConstraintError,
+  uuidFormat,
   uuidFromBytes,
-  uuidParser,
   UuidSyntaxError,
   type UuidParserError,
 } from '../src/index.js';
+import { halvesOf, STANDARD } from './support.js';
 
 /**
- * `UuidParserError` is every kind of refusal a parse throws, and `isUuidParserError` tells it
- * from anything else thrown.
+ * `UuidParserError` is every kind of refusal the library's own refusals throw, of a read and of a
+ * write, and `isUuidParserError` tells it from anything else thrown.
  */
 
 const V4 = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -37,16 +37,20 @@ function kindOf(e: UuidParserError): string {
 
 describe('isUuidParserError', () => {
   const octets = (text: string): Uint8Array => new TextEncoder().encode(text);
-  const versions = uuidParser({ versions: [7] });
+  const versions = uuidFormat({ versions: [7] });
+  const [most, least] = halvesOf(V4);
 
-  it('is true of what every raising read throws, of each kind', () => {
+  it('is true of what every read and write that throws throws, of each kind', () => {
     const thrown: Readonly<Record<string, unknown>> = {
-      'parseUuid(text)': thrownBy(() => parseUuid(SHORT)),
-      'parseUuid(octets)': thrownBy(() => parseUuid(octets(SHORT))),
-      'parser.parse(text), of syntax': thrownBy(() => versions.parse(SHORT)),
-      'parser.parse(octets), of syntax': thrownBy(() => versions.parse(octets(SHORT))),
-      'parser.parse(text), of a constraint': thrownBy(() => versions.parse(V4)),
-      'parser.parse(octets), of a constraint': thrownBy(() => versions.parse(octets(V4))),
+      'read(text)': thrownBy(() => STANDARD.read(SHORT)),
+      'read(octets)': thrownBy(() => STANDARD.read(octets(SHORT))),
+      'format.read(text), of syntax': thrownBy(() => versions.read(SHORT)),
+      'format.read(octets), of syntax': thrownBy(() => versions.read(octets(SHORT))),
+      'format.read(text), of a constraint': thrownBy(() => versions.read(V4)),
+      'format.read(octets), of a constraint': thrownBy(() => versions.read(octets(V4))),
+      'format.writeString, of syntax': thrownBy(() => versions.writeString(SHORT)),
+      'format.write, of a constraint': thrownBy(() => versions.write(STANDARD.read(V4))),
+      'format.writeParts, of a constraint': thrownBy(() => versions.writeParts(most, least)),
     };
     const kinds = Object.fromEntries(
       Object.entries(thrown).map(([read, e]) => [
@@ -55,12 +59,15 @@ describe('isUuidParserError', () => {
       ]),
     );
     expect(kinds).toEqual({
-      'parseUuid(text)': 'syntax LENGTH',
-      'parseUuid(octets)': 'syntax LENGTH',
-      'parser.parse(text), of syntax': 'syntax LENGTH',
-      'parser.parse(octets), of syntax': 'syntax LENGTH',
-      'parser.parse(text), of a constraint': 'constraint VERSIONS',
-      'parser.parse(octets), of a constraint': 'constraint VERSIONS',
+      'read(text)': 'syntax LENGTH',
+      'read(octets)': 'syntax LENGTH',
+      'format.read(text), of syntax': 'syntax LENGTH',
+      'format.read(octets), of syntax': 'syntax LENGTH',
+      'format.read(text), of a constraint': 'constraint VERSIONS',
+      'format.read(octets), of a constraint': 'constraint VERSIONS',
+      'format.writeString, of syntax': 'syntax LENGTH',
+      'format.write, of a constraint': 'constraint VERSIONS',
+      'format.writeParts, of a constraint': 'constraint VERSIONS',
     });
   });
 
@@ -79,9 +86,11 @@ describe('isUuidParserError', () => {
       new SyntaxError('x'),
       new RangeError('x'),
       new TypeError('x'),
-      thrownBy(() => uuidParser({ variants: [] })),
+      thrownBy(() => uuidFormat({ variants: [] })),
       thrownBy(() => uuidFromBytes(new Uint8Array(15))),
-      thrownBy(() => parseUuid(1 as unknown as string)),
+      thrownBy(() => STANDARD.read(1 as unknown as string)),
+      thrownBy(() => STANDARD.read(V4, 0, 37)),
+      thrownBy(() => STANDARD.writeParts(-1n, 0n)),
       Object.assign(new RangeError('x'), { name: 'UuidConstraintError', constraint: 'VARIANTS' }),
       { name: 'UuidSyntaxError', reason: 'DIGIT', index: 0 },
       undefined,

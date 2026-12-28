@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  parseUuid,
   UuidConstraintError,
+  uuidFormat,
   uuidFromBytes,
-  uuidParser,
-  uuidRefusal,
   UuidSyntaxError,
-  type UuidParser,
-  type UuidRefusal,
+  type UuidFormat,
 } from '../src/index.js';
+import { halvesOf, refusalOf, STANDARD } from './support.js';
 
 /**
  * A refusal holds nothing of the input: no character, no octet, no quotation, no field of the
@@ -25,21 +23,25 @@ const SECRET = '9f3b7e1d-2c4a-4b6e-8d0f-1a3c5e7b9d2f';
 /** Characters no UUID holds, as varied: each three of them hold a letter and a digit. */
 const TAIL = 'Zq7Wv3Kx5Pm9';
 
-const ANY = uuidParser();
-const SOME = uuidParser({ versions: [1, 4, 7] });
+const ANY = uuidFormat();
+const SOME = uuidFormat({ versions: [1, 4, 7] });
 
 /** Every way a text is read and refused, each with its name. */
 const READS: readonly (readonly [string, (text: string | Uint8Array) => unknown])[] = [
-  ['parseUuid', parseUuid],
-  ['a parser with no option', ANY.parse],
-  ['a parser with options', SOME.parse],
+  ['the format of no option', (text) => STANDARD.read(text)],
+  ['a format made with no option', (text) => ANY.read(text)],
+  ['a format with options', (text) => SOME.read(text)],
+  ['readString', (text) => SOME.readString(text)],
+  ['readValue', (text) => SOME.readValue(text, (most, least) => [most, least])],
+  ['a range', (text) => SOME.read(rangeOf(text), 3, 3 + text.length)],
 ];
 
-const REFUSALS: readonly (readonly [string, (text: string | Uint8Array) => unknown])[] = [
-  ['uuidRefusal', uuidRefusal],
-  ['the refusal of a parser with no option', ANY.refusal],
-  ['the refusal of a parser with options', SOME.refusal],
-];
+/** `text` within a larger text, of the same kind, three units or octets in. */
+function rangeOf(text: string | Uint8Array): string | Uint8Array {
+  return typeof text === 'string'
+    ? `${TAIL.slice(0, 3)}${text}${TAIL}`
+    : Uint8Array.from([0x5a, 0x71, 0x37, ...text, 0x5a, 0x71, 0x37]);
+}
 
 /** Each piece of three characters of a text, in lower case, as a UUID read from it is. */
 function piecesOf(text: string): string[] {
@@ -105,7 +107,7 @@ describe('a refusal of a text that is no UUID', () => {
       expect(piece, piece).toMatch(/[0-9]/);
       expect(piece, piece).toMatch(/[a-z]/);
     }
-    expect(new Set(texts.map((text) => uuidRefusal(text)?.reason))).toEqual(
+    expect(new Set(texts.map((text) => reasonOf(refusalOf(STANDARD, text))))).toEqual(
       new Set(['DIGIT', 'SEPARATOR', 'LENGTH']),
     );
   });
@@ -144,11 +146,13 @@ describe('a refusal of a text that is no UUID', () => {
     }
   });
 
-  it.each(REFUSALS)('as data from %s, is its reason and index alone', (_name, refusal) => {
+  it('thrown by writeString, says nothing of the string', () => {
     for (const text of texts) {
-      const answer = refusal(text) as UuidRefusal;
-      expect(Object.keys(answer).sort(), text).toEqual(['index', 'reason']);
-      for (const value of Object.values(answer)) expectNothingOf(text, String(value), text);
+      const error = thrown(() => SOME.writeString(text));
+      expect(error, text).toBeInstanceOf(UuidSyntaxError);
+      expect(Object.keys(error).sort()).toEqual(['index', 'name', 'reason']);
+      expect('cause' in error).toBe(false);
+      for (const said of everythingSaid(error)) expectNothingOf(text, said, text);
     }
   });
 
@@ -180,40 +184,47 @@ describe('a refusal of a UUID by an option', () => {
   const variants = ['3', '9', 'c', 'e'].map(
     (digit) => `${SECRET.slice(0, 19)}${digit}${SECRET.slice(20)}`,
   );
-  const parsers: readonly (readonly [string, UuidParser, readonly string[]])[] = [
+  const formats: readonly (readonly [string, UuidFormat, readonly string[]])[] = [
     [
       'VERSIONS',
-      uuidParser({ versions: [7] }),
+      uuidFormat({ versions: [7] }),
       versions.filter((text) => !(text[14] === '7' && text[19] === '8')),
     ],
     [
       'VARIANTS',
-      uuidParser({ variants: ['MICROSOFT_COMPATIBLE'] }),
+      uuidFormat({ variants: ['MICROSOFT_COMPATIBLE'] }),
       variants.filter((text) => text[19] !== 'c'),
     ],
     [
       'VARIANTS',
-      uuidParser({ variants: ['IETF'], versions: [4] }),
+      uuidFormat({ variants: ['IETF'], versions: [4] }),
       variants.filter((text) => text[19] !== '9'),
     ],
   ];
 
-  it.each(parsers)(
-    'by %s says the option alone, the same whatever the UUID',
-    (constraint, parser, texts) => {
+  it.each(formats)(
+    'by %s says the option alone, the same whatever the UUID, read or written',
+    (constraint, format, texts) => {
       const messages = new Set<string>();
       for (const text of [...texts, ...texts.map((uuid) => uuid.toUpperCase())]) {
-        for (const given of [text, new TextEncoder().encode(text)]) {
-          const error = thrown(() => parser.parse(given));
+        const uuid = STANDARD.read(text);
+        const [most, least] = halvesOf(text);
+        const refused: readonly (() => unknown)[] = [
+          () => format.read(text),
+          () => format.read(new TextEncoder().encode(text)),
+          () => format.readValue(text, () => 0),
+          () => format.write(uuid),
+          () => format.writeParts(most, least),
+          () => format.writeString(text),
+        ];
+        for (const refuse of refused) {
+          const error = thrown(refuse);
           expect(error, text).toBeInstanceOf(UuidConstraintError);
+          expect(error).toHaveProperty('constraint', constraint);
           expect(Object.keys(error).sort()).toEqual(['constraint', 'name']);
           expect('cause' in error).toBe(false);
           for (const said of everythingSaid(error)) expectNothingOf(text, said, text);
           messages.add(error.message);
-
-          const answer = parser.refusal(given);
-          expect(answer, text).toEqual({ constraint });
-          expect(Object.keys(answer ?? {})).toEqual(['constraint']);
         }
       }
       expect(messages.size).toBe(1);
@@ -232,9 +243,15 @@ describe('a refusal of a UUID by an option', () => {
 describe('an error of a call that cannot be answered', () => {
   const octets = new TextEncoder().encode(`${SECRET}${TAIL}`);
   const calls: readonly (readonly [string, () => unknown])[] = [
-    ['parseUuid of no text', () => parseUuid([SECRET] as never)],
-    ['uuidRefusal of no text', () => uuidRefusal({ toString: () => SECRET } as never)],
-    ['a parser of no text', () => SOME.parse({ text: SECRET } as never)],
+    ['read of no text', () => STANDARD.read([SECRET] as never)],
+    ['readString of no text', () => STANDARD.readString({ toString: () => SECRET } as never)],
+    ['a format of no text', () => SOME.read({ text: SECRET } as never)],
+    ['a write of no UUID', () => SOME.write(`${SECRET}${TAIL}` as never)],
+    ['a write of a UUID in upper case', () => SOME.write(SECRET.toUpperCase() as never)],
+    ['a write of halves of no bigint', () => SOME.writeParts(SECRET as never, 0n)],
+    ['a write of a half too large', () => SOME.writeParts(1n << 64n, 0n)],
+    ['a write of no string', () => SOME.writeString([SECRET] as never)],
+    ['a range past the text', () => SOME.read(SECRET, 0, 99)],
     ['uuidFromBytes of too many octets', () => uuidFromBytes(octets)],
     ['uuidFromBytes of no octets', () => uuidFromBytes([...octets] as never)],
   ];
@@ -248,3 +265,7 @@ describe('an error of a call that cannot be answered', () => {
     }
   });
 });
+
+function reasonOf(refusal: ReturnType<typeof refusalOf>): string | undefined {
+  return refusal !== undefined && 'reason' in refusal ? refusal.reason : undefined;
+}

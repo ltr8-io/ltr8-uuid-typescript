@@ -9,9 +9,8 @@ declare const brand: unique symbol;
  * order as strings is the order of their 16 octets as unsigned numbers, the first most
  * significant ({@link compareUuids}).
  *
- * Only a parse of text (`parseUuid`, `tryParseUuid`, and those of a `uuidParser`) and
- * {@link uuidFromBytes} make one, and the type says so: a string that came from none of them is
- * not assignable to it. Any 128 bits make a `Uuid`, whatever their variant and version;
+ * Only a read of a format (`read` and `tryRead` of a `UuidFormat`) and {@link uuidFromBytes}
+ * make one, and the type says so: a string that came from none of them is not assignable to it. Any 128 bits make a `Uuid`, whatever their variant and version;
  * `uuidVariant`, `uuidVersion` and `uuidTimestamp` say what they mean. Nothing here makes a UUID
  * of any version: there is no clock, no randomness and no hashing.
  */

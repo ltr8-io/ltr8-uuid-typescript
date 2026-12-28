@@ -21,51 +21,160 @@ import {
   compareUuids,
   MAX_UUID,
   NIL_UUID,
-  parseUuid,
-  tryParseUuid,
+  STANDARD_UUID_FORMAT,
   uuidEpochMilliseconds,
   uuidFromBytes,
-  uuidRefusal,
   uuidToBytes,
   uuidVariant,
   uuidVersion,
 } from '@ltr8/uuid';
 
-const id = parseUuid('019B0E2A-7C00-7000-8000-000000000000'); // '019b0e2a-7c00-7000-8000-000000000000'
+const UUID = STANDARD_UUID_FORMAT;
+const id = UUID.read('019B0E2A-7C00-7000-8000-000000000000'); // '019b0e2a-7c00-7000-8000-000000000000'
 uuidVariant(id); // 'IETF'
 uuidVersion(id); // 7
 uuidEpochMilliseconds(id); // 1765469223936
 uuidFromBytes(uuidToBytes(id)) === id; // true
 compareUuids(NIL_UUID, MAX_UUID); // -1
 
-tryParseUuid('019b0e2a'); // undefined
-uuidRefusal('019b0e2a-7c00-7000-8000-00000000000'); // { reason: 'LENGTH', index: 35 }
+UUID.tryRead('019b0e2a'); // undefined
+UUID.read('{"id":"019b0e2a-7c00-7000-8000-000000000000"}', 7, 43); // a range of a larger text
+UUID.write(id); // '019b0e2a-7c00-7000-8000-000000000000'
 ```
 
 A `Uuid` is its text in lower case, a string under a type of its own, so two are the same UUID
 exactly when they are `===`, one is a key of a `Map` as it stands, and sorting them as strings is
-the order of their octets. A read takes a string, or the text's octets as a `Uint8Array`.
+the order of their octets. A format's `read` and `tryRead` make one, and `uuidFromBytes` makes
+one of the 16 octets.
 
 A version is of the variant `IETF` alone, the layout RFC 9562 defines, and `uuidVersion` answers
 `undefined` for any other, the nil and the max UUID included. `uuidTimestamp` answers the time a
 UUID of version 1, 6 or 7 carries, and `undefined` for one that carries none.
 
-A parser admits only some variants or versions:
-
-```ts
-import { uuidParser } from '@ltr8/uuid';
-
-const random = uuidParser({ versions: [4] });
-random.isValid('f81d4fae-7dec-41d0-a765-00a0c91e6bf6'); // true
-
-const refusal = random.refusal('019b0e2a-7c00-7000-8000-000000000000');
-if (refusal !== undefined && 'constraint' in refusal) {
-  refusal.constraint; // 'VERSIONS'
-}
-```
-
 No UUID is made here: there is no clock, no randomness and no hashing. `crypto.randomUUID()` makes
 one of version 4.
+
+## The format
+
+A `UuidFormat` reads a UUID and writes it, under one set of options. It is frozen and holds no
+state, and each of its functions may be taken from it and called apart: `const read = format.read`
+is the read bound to the format. `STANDARD_UUID_FORMAT` is the format of no option, and
+`uuidFormat` makes another:
+
+```ts
+import { uuidFormat } from '@ltr8/uuid';
+
+const random = uuidFormat({ versions: [4] });
+random.isValid('f81d4fae-7dec-41d0-a765-00a0c91e6bf6'); // true
+random.isWritable(id); // false: version 7
+random.options; // { versions: [4] }
+uuidFormat({ ...random.options }); // a format that reads and writes as it does
+```
+
+| Option         | What it holds                                        | Where unset          |
+| -------------- | ---------------------------------------------------- | -------------------- |
+| `variants`     | the variants admitted                                | every variant        |
+| `versions`     | the versions admitted, each 0 to 15, of `IETF` alone | every version        |
+| `readRefusal`  | what a refused read throws (A caller's refusal)      | the library's errors |
+| `writeRefusal` | what a refused write throws                          | the library's errors |
+
+`format.options` holds each list as it was given, frozen, and is absent where it was not given,
+since an unset list admits everything. An empty list, a version outside 0 to 15, and `versions`
+with `variants` that lack `IETF` admit no UUID, and are refused where the format is made, with a
+`RangeError`; an option of the wrong type with a `TypeError`. `uuidOptionViolations` answers every
+such fault as data. Each option is read once, where the format is made, and a list by index over
+one read of its length, so a change to it after changes nothing. No option changes what a write
+spells: a format writes RFC 9562's form in lower case.
+
+Each read takes a `string`, or a `Uint8Array` of the text's octets, and reads `from` to `to` of it,
+the whole where they are not given. An index is into the text given, from its start and not from
+`from`: UTF-16 units of a string and octets of a `Uint8Array`.
+
+Octets are read as the host holds them: a view's buffer, offset and length through the host's own
+`%TypedArray%` getters, and each octet by index, so that no `length`, `subarray`, species or
+iterator of a subclass of the caller's is used. A view over a detached buffer, and a view out of
+its buffer's bounds, hold no octets, as a view of length 0 does. A proxy is no `Uint8Array`, a
+revoked one included: a read throws a `TypeError` for it and a check answers `false`.
+
+| Read                                       | Answers                                              |
+| ------------------------------------------ | ---------------------------------------------------- |
+| `read(text, from?, to?)`                   | the UUID, the text in lower case                     |
+| `readValue(text, value, from?, to?)`       | what the caller's `value` makes of the two halves    |
+| `readString(text, from?, to?)`             | the text as it was given, judged as `read` judges it |
+| `tryRead`, `tryReadValue`, `tryReadString` | the same, or `undefined` where the read would refuse |
+| `isValid(text, from?, to?)`                | whether the read would answer                        |
+
+The reads of one format agree: each reads a text exactly where `read` does and refuses it for the
+same reason at the same index. A quiet read and `isValid` make no error, and answer `undefined` and
+`false` of a value that is no text.
+
+`readValue` is handed a `UuidValue`, a function of the two halves, `most` the first 8 octets and
+`least` the last 8, each a `bigint` from 0 to 2^64 - 1, the first octet the most significant. It is
+called once, after the whole text is judged, and never for a text refused. One that answers `null`
+or `undefined` is the caller's fault, and throws a `TypeError`.
+
+```ts
+UUID.readValue(id, (most, least) => [most, least]); // [115701791059898368n, 9223372036854775808n]
+UUID.writeParts(115701791059898368n, 9223372036854775808n); // '019b0e2a-7c00-7000-8000-000000000000'
+```
+
+| Write                                               | Answers                                    |
+| --------------------------------------------------- | ------------------------------------------ |
+| `write(uuid)`                                       | the UUID's text, in lower case             |
+| `writeParts(most, least)`                           | the text of the UUID of the two halves     |
+| `writeString(text)`                                 | `text` itself, where `readString` reads it |
+| `isWritable`, `isWritableParts`, `isWritableString` | whether the write would answer             |
+
+A check never throws for the value it is given, but what the caller's own code throws: it answers
+`false` for what is no `Uuid`, no half or no string, where the write of the same throws a
+`TypeError`. A `Uuid` is a string of the lower-case form, so a string in upper case is none: a
+caller reads it first, or writes it with `writeString`. A half that is a `bigint` out of 0 to 2^64 - 1 is a `RangeError` from `writeParts`.
+
+A range is `from` and `to`, each a whole number or `undefined`, which is absent; `null` is no whole
+number, and is a `RangeError`, as a range out of the text is.
+
+A write answers a `string`, which the caller appends where it will; a refused write throws and
+answers nothing. What a format writes, its read gives back as the same UUID, and what its read
+refuses it refuses to write, for the same constraint. Every 128 bits have a text, so a write is
+refused only for an option. `readString` and `writeString` go both ways under every option.
+
+A caller with no `Uint8Array` to write into has the host's: `new
+TextEncoder().encodeInto(format.write(uuid), destination)` writes the text's octets.
+
+### A caller's refusal
+
+A `UuidReadRefusal` and a `UuidWriteRefusal` say what a refused read and a refused write throw.
+Each has two methods, which answer the error, and the format throws what they answer.
+`UUID_READ_REFUSAL` and `UUID_WRITE_REFUSAL` are the library's, which make the errors below.
+
+| Method of a read's refusal                                         | Called for                |
+| ------------------------------------------------------------------ | ------------------------- |
+| `syntax(text, from, to, format, reason, index)`                    | a text not of the form    |
+| `constraint(text, from, to, format, constraint, variant, version)` | a UUID the options refuse |
+
+A read's are handed the very text the read was given, the same string or the same `Uint8Array`,
+and its range. A write's are handed the same, but for the range: `syntax(text, format, reason,
+index)` of `writeString` alone, with the caller's string, and `constraint(text, format,
+constraint, variant, version)` of every write, with the caller's string of `writeString`, and the
+text the write would have answered of a `Uuid` or of its halves. `variant` is the UUID's, as
+`uuidVariant` answers it, and `version` the four version bits as written, 0 to 15, handed whatever
+the variant, and a version only where the variant is `IETF`.
+
+A refusal is called only where a read or write that throws refuses: never by a quiet read or a
+check. Each method is read once, where the format is made, and called with the caller's object as
+`this`; one changed after changes nothing.
+
+```ts
+const format = uuidFormat({
+  versions: [4],
+  readRefusal: {
+    syntax: (_text, from, _to, _format, reason, index) =>
+      new Error(`not a UUID: ${reason} at ${index - from}`),
+    constraint: (_text, _from, _to, _format, constraint, variant, version) =>
+      new Error(`a UUID of ${variant} version ${version}, outside ${constraint}`),
+  },
+});
+```
 
 ## What it refuses
 
@@ -83,20 +192,18 @@ UTF-16 units of a string and octets of a `Uint8Array`:
 
 A minor version may add a reason; a caller that matches every reason keeps a default case.
 
-A UUID that a parser's options refuse is a `UuidConstraintError`, a `RangeError`, with the
-`constraint`, the option that refused it. A minor version may add a constraint; a caller that
-matches every constraint keeps a default case. `uuidRefusal`, and a parser's `refusal`, answer the
-same as frozen data and make no error; `tryParseUuid` and `isValidUuid` throw nothing, whatever
-they are given.
+A UUID that a format's options refuse is a `UuidConstraintError`, a `RangeError`, with the
+`constraint`, the option that refused it, of a read and of a write alike. A minor version may add
+a constraint; a caller that matches every constraint keeps a default case.
 
 Either is a `UuidParserError`, the type `UuidSyntaxError | UuidConstraintError`, and
 `isUuidParserError(e)` tells one from anything else thrown, such as the `RangeError` of options no
-parser can be made with. `instanceof` narrows over the union. A minor version may add a kind of
+format can be made with. `instanceof` narrows over the union. A minor version may add a kind of
 refusal, as it may a reason, so a caller that matches every kind keeps a default case.
 
 ```ts
 try {
-  parser.parse(text);
+  format.read(text);
 } catch (e) {
   if (!isUuidParserError(e)) throw e;
   if (e instanceof UuidSyntaxError) {
@@ -111,7 +218,21 @@ A refusal holds nothing of the input, and is safe to log. Its message states the
 and, for `LENGTH`, the length found, or the option that refused; no message, field or cause holds a
 character or an octet of the text, nor the UUID a constraint refused, its variant or its version. A
 caller that shows its text quotes it itself, with `@ltr8/unicode-units`' `quote`, and one that
-wants the UUID a constraint refused reads it with `parseUuid`.
+wants what a constraint refused has it handed to its own refusal.
+
+## From 1.0
+
+| 1.0                                       | Now                                                           |
+| ----------------------------------------- | ------------------------------------------------------------- |
+| `parseUuid(text)`                         | `STANDARD_UUID_FORMAT.read(text)`                             |
+| `tryParseUuid(text)`                      | `STANDARD_UUID_FORMAT.tryRead(text)`                          |
+| `isValidUuid(text)`                       | `STANDARD_UUID_FORMAT.isValid(text)`                          |
+| `uuidParser(options)`                     | `uuidFormat(options)`                                         |
+| a parser's `parse`, `tryParse`, `isValid` | a format's `read`, `tryRead`, `isValid`                       |
+| a parser's `violation(uuid)`              | a format's `isWritable(uuid)`, and `write` for the constraint |
+| `uuidRefusal(text)`, a parser's `refusal` | the error a read throws, or a caller's `readRefusal`          |
+| `UuidParserOptions`, `UuidParser`         | `UuidFormatOptions`, `UuidFormat`                             |
+| `UuidRefusal` and its two kinds           | the errors, which carry the same                              |
 
 ## Requirements
 

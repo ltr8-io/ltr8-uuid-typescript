@@ -2,15 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   compareUuids,
-  isValidUuid,
-  parseUuid,
-  tryParseUuid,
+  STANDARD_UUID_FORMAT,
   UuidConstraintError,
   uuidEpochMilliseconds,
+  uuidFormat,
   uuidFromBytes,
   uuidOptionViolations,
-  uuidParser,
-  uuidRefusal,
   UuidSyntaxError,
   uuidTimestamp,
   uuidTimestampField,
@@ -18,9 +15,8 @@ import {
   uuidVariant,
   uuidVersion,
   type Uuid,
-  type UuidParser,
-  type UuidParserOptions,
-  type UuidRefusal,
+  type UuidFormat,
+  type UuidFormatOptions,
   type UuidVariant,
 } from '../../src/index.js';
 import {
@@ -35,10 +31,12 @@ import {
   type HubCase,
   type Json,
   jsonDiffers,
+  judgeOptions,
   judgeRead,
   judgeWrite,
   namesConstraint,
   octetsOf,
+  type Outcome,
   outcomeOf,
   type Question,
   suiteLimits,
@@ -46,10 +44,16 @@ import {
 } from './suite.js';
 
 /**
- * ltr8-uuid's stated cases, each asked of every entry point of `src/`: the three reads and
- * the three of a parser, and the refusal answered as data by each, of the text as a string and
- * as its octets, the two judges of a parser's options, a parser's judgement of a value, every function over the value read, and
- * the conversion from the 16 octets, which is this library's writer: a `Uuid` is its text.
+ * ltr8-uuid's stated cases, each asked of every entry point of a format: its read, its read of
+ * the text as given and its read through a value function, each with its quiet form, and its
+ * check; each of a string and of octets, whole, as a view of a larger array and as a range of a
+ * larger text; the write of the value read, of a case's value and of its two halves, with their
+ * checks; the write of each text read; and the conversion to and from the 16 octets. A case that
+ * states options is asked of a format made with them, and one that states none of the format of
+ * no option and of one made with none.
+ *
+ * A text the case refuses for an option is read again with no option, and the UUID read is
+ * written by the case's format, which refuses it for the same option.
  */
 
 const HUB = 'ltr8-uuid';
@@ -60,10 +64,6 @@ const FORMAT: Format = {
   constraints: ['variants', 'versions'],
   writes: true,
 };
-
-/** Octets before and after those read, so that a view is seen to be read as its own text. */
-const BEFORE = [0x78, 0x79];
-const AFTER = [0x30, 0x2d, 0x30];
 
 /** Every UUID the suite accepts, for the order, which no single case states. */
 const accepted: Uuid[] = [];
@@ -78,7 +78,7 @@ function membersOf(c: HubCase, option: string): readonly Json[] | undefined {
   return value as readonly Json[];
 }
 
-function optionsOf(c: HubCase): UuidParserOptions {
+function optionsOf(c: HubCase): UuidFormatOptions {
   const variants = membersOf(c, 'variants')?.map((name) => {
     if (typeof name !== 'string') throw new TypeError('the option variants holds no name');
     // A name that is no variant is the library's to refuse, so none is judged here.
@@ -94,10 +94,11 @@ function optionsOf(c: HubCase): UuidParserOptions {
   };
 }
 
-/** `octets` as a view of a larger array, the octets about it such as would continue the form. */
-function within(octets: Uint8Array): Uint8Array {
-  const buffer = Uint8Array.from([...BEFORE, ...octets, ...AFTER]);
-  return buffer.subarray(BEFORE.length, BEFORE.length + octets.length);
+/** The formats a case is asked of, by the name a difference states each under. */
+function formatsOf(c: HubCase): readonly (readonly [string, UuidFormat])[] {
+  const made: [string, UuidFormat][] = [['uuidFormat(options)', uuidFormat(optionsOf(c))]];
+  if (c.options === undefined) made.push(['STANDARD_UUID_FORMAT', STANDARD_UUID_FORMAT]);
+  return made;
 }
 
 /**
@@ -131,6 +132,12 @@ function octetsOfValue(value: Json): Uint8Array {
   return octetsOf(octets);
 }
 
+/** The two halves of 16 octets, as a `UuidValue` is handed them and a write by parts takes. */
+function halvesOfOctets(octets: Uint8Array): readonly [bigint, bigint] {
+  const digits = base16(octets);
+  return [BigInt(`0x${digits.slice(0, 16)}`), BigInt(`0x${digits.slice(16)}`)];
+}
+
 /**
  * The constraint the library names, as the case names it where the library's name is the
  * case's in the library's casing, and as the library names it where it is not.
@@ -141,58 +148,201 @@ function stated(c: HubCase, named: string): string {
 }
 
 /**
- * The entry points that read `text`, a string or octets, each under the name `of` ends. The
- * library's own reads are asked only where the case sets no option: they are the parser with
- * none set.
+ * A text the case reads, as one read is given it: the whole of `text`, or a range `from` to `to`
+ * of a larger one. `index` turns the library's index, into the text given, into the unit the case
+ * states.
  */
-function question(
-  c: HubCase,
-  text: string | Uint8Array,
-  of: string,
-  parser: UuidParser,
-  plain: boolean,
-): Question<Uuid, UuidRefusal> {
-  return {
-    raising: {
-      ...(plain ? { [`parseUuid(${of})`]: () => parseUuid(text) } : {}),
-      [`parser.parse(${of})`]: () => parser.parse(text),
-    },
-    optional: {
-      ...(plain ? { [`tryParseUuid(${of})`]: () => tryParseUuid(text) } : {}),
-      [`parser.tryParse(${of})`]: () => parser.tryParse(text),
-    },
-    boolean: {
-      ...(plain ? { [`isValidUuid(${of})`]: () => isValidUuid(text) } : {}),
-      [`parser.isValid(${of})`]: () => parser.isValid(text),
-    },
-    // The library's index counts UTF-16 units of a string, and octets of octets, which is what
-    // a case read as octets states.
-    syntax: (thrown) =>
-      thrown instanceof UuidSyntaxError
-        ? {
-            reason: thrown.reason,
-            index: typeof text === 'string' ? codePointIndex(text, thrown.index) : thrown.index,
-          }
-        : undefined,
-    // The library names the option that refused, in upper case.
-    constraint: (thrown) =>
-      thrown instanceof UuidConstraintError ? stated(c, thrown.constraint) : undefined,
-    differs: (value, expected) => jsonDiffers(valueOf(value), expected),
-    // A `Uuid` is its lower-case text, so the value read is what is written.
-    write: (value) => value,
-    refusal: {
-      ...(plain ? { [`uuidRefusal(${of})`]: () => uuidRefusal(text) } : {}),
-      [`parser.refusal(${of})`]: () => parser.refusal(text),
-    },
-    // The data counts as the error does: UTF-16 units of a string, octets of octets.
-    refused: (answer) =>
-      'constraint' in answer
-        ? { constraint: stated(c, answer.constraint) }
-        : {
-            reason: answer.reason,
-            index: typeof text === 'string' ? codePointIndex(text, answer.index) : answer.index,
-          },
+interface Given {
+  readonly kind: string;
+  readonly text: string | Uint8Array;
+  readonly from?: number;
+  readonly to?: number;
+  readonly index: (index: number) => number;
+  /** The text as given, as `readString` answers it. */
+  readonly asGiven: string;
+}
+
+/** Characters about a text such as would continue the form: a range is read from among them. */
+const BEFORE = 'a-';
+const AFTER = '0-0';
+
+/** Octets before and after those read, so that a view and a range are seen read as their own. */
+const BEFORE_OCTETS = [0x78, 0x79];
+const AFTER_OCTETS = [0x30, 0x2d, 0x30];
+
+function larger(octets: Uint8Array): Uint8Array {
+  return Uint8Array.from([...BEFORE_OCTETS, ...octets, ...AFTER_OCTETS]);
+}
+
+/** The texts a case reads, as each read is given one. */
+function givens(c: HubCase): readonly Given[] {
+  const out: Given[] = [];
+  const octetsGiven = (kind: string, octets: Uint8Array, asGiven: string): Given[] => {
+    const around = larger(octets);
+    const from = BEFORE_OCTETS.length;
+    return [
+      { kind, text: octets, index: (at) => at, asGiven },
+      {
+        kind: `a view of ${kind}`,
+        text: around.subarray(from, from + octets.length),
+        index: (at) => at,
+        asGiven,
+      },
+      {
+        kind: `a range of ${kind}`,
+        text: around,
+        from,
+        to: from + octets.length,
+        index: (at) => at - from,
+        asGiven,
+      },
+    ];
   };
+  const text = c.input;
+  if (text !== undefined) {
+    out.push({ kind: 'string', text, index: (at) => codePointIndex(text, at), asGiven: text });
+    out.push({
+      kind: 'a range of a string',
+      text: `${BEFORE}${text}${AFTER}`,
+      from: BEFORE.length,
+      to: BEFORE.length + text.length,
+      index: (at) => codePointIndex(text, at - BEFORE.length),
+      asGiven: text,
+    });
+    // The same text as its UTF-8 octets, where it has any: the index then counts octets.
+    if (!hasLoneSurrogate(text)) {
+      out.push(...octetsGiven('UTF-8', new TextEncoder().encode(text), text));
+    }
+  } else if (c.octets !== undefined) {
+    out.push(...octetsGiven('octets', c.octets, String.fromCharCode(...c.octets)));
+  }
+  return out;
+}
+
+/** The case as asked of octets: a code-point index becomes an octet's. */
+function inOctets(c: HubCase): HubCase {
+  const refused = c.refused;
+  const text = c.input;
+  if (text === undefined || refused?.index === undefined) return c;
+  return { ...c, refused: { ...refused, index: utf8Index(text, refused.index) } };
+}
+
+/** The halves read, as a caller's own value. */
+const HALVES = (most: bigint, least: bigint): readonly [bigint, bigint] => [most, least];
+
+/** The entry points of each format over one text, held to `c`, each of one kind of answer. */
+function questions(c: HubCase, given: Given): readonly Question<unknown>[] {
+  const { text, from, to, kind } = given;
+  const formats = formatsOf(c);
+  const each = <T>(entry: string, ask: (format: UuidFormat) => T): Record<string, T> =>
+    Object.fromEntries(formats.map(([of, format]) => [`${of}.${entry}(${kind})`, ask(format)]));
+  const syntax = (thrown: unknown) =>
+    thrown instanceof UuidSyntaxError
+      ? { reason: thrown.reason, index: given.index(thrown.index) }
+      : undefined;
+  // The library names the option that refused, in upper case.
+  const constraint = (thrown: unknown) =>
+    thrown instanceof UuidConstraintError ? stated(c, thrown.constraint) : undefined;
+  const [, writer] = formats[0] ?? ['', STANDARD_UUID_FORMAT];
+  const uuid: Question<Uuid> = {
+    raising: each('read', (format) => () => format.read(text, from, to)),
+    optional: each('tryRead', (format) => () => format.tryRead(text, from, to)),
+    boolean: each('isValid', (format) => () => format.isValid(text, from, to)),
+    syntax,
+    constraint,
+    differs: (read, expected) => jsonDiffers(valueOf(read), expected),
+    write: (read) => writer.write(read),
+  };
+  const asGiven: Question<string> = {
+    raising: each('readString', (format) => () => format.readString(text, from, to)),
+    optional: each('tryReadString', (format) => () => format.tryReadString(text, from, to)),
+    syntax,
+    constraint,
+    differs: (read) =>
+      read === given.asGiven
+        ? undefined
+        : `the text ${JSON.stringify(read)}, expected ${JSON.stringify(given.asGiven)}`,
+  };
+  const halves: Question<readonly [bigint, bigint]> = {
+    raising: each('readValue', (format) => () => format.readValue(text, HALVES, from, to)),
+    optional: each('tryReadValue', (format) => () => format.tryReadValue(text, HALVES, from, to)),
+    syntax,
+    constraint,
+    differs: (read, expected) => {
+      const [most, least] = halvesOfOctets(octetsOfValue(expected));
+      return read[0] === most && read[1] === least
+        ? undefined
+        : `the halves ${read.join(', ')}, expected ${String(most)}, ${String(least)}`;
+    },
+  };
+  return [uuid, asGiven, halves] as readonly Question<unknown>[];
+}
+
+/**
+ * The writes of a UUID and of its halves, and their checks, by each format the case is asked of:
+ * each writes the case's `written`, or each refuses for the case's constraint.
+ */
+function judgeWrites(c: HubCase, uuid: Uuid, octets: Uint8Array): string[] {
+  const [most, least] = halvesOfOctets(octets);
+  const out: string[] = [];
+  const isRefusal = (thrown: unknown) =>
+    thrown instanceof UuidConstraintError && stated(c, thrown.constraint) === c.refused?.constraint;
+  for (const [name, format] of formatsOf(c)) {
+    out.push(
+      ...judgeWrite(c, () => format.write(uuid), isRefusal).map((said) => `${name}.write: ${said}`),
+      ...judgeWrite(c, () => format.writeParts(most, least), isRefusal).map(
+        (said) => `${name}.writeParts: ${said}`,
+      ),
+    );
+    const writable = c.refused === undefined;
+    if (format.isWritable(uuid) !== writable) {
+      out.push(`${name}.isWritable answered ${String(!writable)}`);
+    }
+    if (format.isWritableParts(most, least) !== writable) {
+      out.push(`${name}.isWritableParts answered ${String(!writable)}`);
+    }
+  }
+  return out;
+}
+
+/**
+ * A text given to `writeString`: written as it is where every read accepts it, and refused where
+ * they refuse it, for the same reason at the same index or the same constraint.
+ */
+function judgeWriteString(c: HubCase): string[] {
+  const text = c.input;
+  if (text === undefined) return [];
+  const out: string[] = [];
+  for (const [name, format] of formatsOf(c)) {
+    const written: Outcome<string> = outcomeOf((): string => format.writeString(text));
+    const writable = format.isWritableString(text);
+    if (c.refused === undefined) {
+      if (!('value' in written) || written.value !== text) {
+        out.push(
+          `${name}.writeString ${'value' in written ? `wrote ${JSON.stringify(written.value)}` : `threw ${describeThrown(written.thrown)}`}`,
+        );
+      }
+      if (!writable) out.push(`${name}.isWritableString answered false of a text accepted`);
+      continue;
+    }
+    if (writable) out.push(`${name}.isWritableString answered true of a text refused`);
+    const thrown = 'thrown' in written ? written.thrown : undefined;
+    if (c.refused.reason !== undefined) {
+      if (
+        !(thrown instanceof UuidSyntaxError) ||
+        thrown.reason !== c.refused.reason ||
+        codePointIndex(text, thrown.index) !== c.refused.index
+      ) {
+        out.push(`${name}.writeString did not refuse for ${c.refused.reason}`);
+      }
+    } else if (
+      !(thrown instanceof UuidConstraintError) ||
+      stated(c, thrown.constraint) !== c.refused.constraint
+    ) {
+      out.push(`${name}.writeString did not refuse for ${String(c.refused.constraint)}`);
+    }
+  }
+  return out;
 }
 
 function judge(c: HubCase): string[] {
@@ -200,57 +350,40 @@ function judge(c: HubCase): string[] {
   const violations = uuidOptionViolations(options);
 
   if (c.refused?.options === true) {
-    const out: string[] = [];
+    const out = judgeOptions(
+      c,
+      { 'uuidFormat(options)': () => uuidFormat(options) },
+      (thrown) => thrown instanceof RangeError && !(thrown instanceof UuidConstraintError),
+    );
     if (violations.length === 0) {
       out.push('uuidOptionViolations found none, expected a refusal of the options');
-    }
-    const built = outcomeOf(() => uuidParser(options));
-    if ('value' in built) {
-      out.push('uuidParser built a parser, expected a refusal of the options');
-    } else if (!(built.thrown instanceof RangeError)) {
-      out.push(`uuidParser threw ${describeThrown(built.thrown)}, expected a RangeError`);
     }
     return out;
   }
 
   const out: string[] = [];
   if (violations.length > 0) {
-    out.push('uuidOptionViolations found one, and the case builds a parser');
+    out.push('uuidOptionViolations found one, and the case builds a format');
   }
-  const parser = uuidParser(options);
 
-  // A value to write is its 16 octets, and the library's writer of them is the conversion from
-  // the octets, whose answer is the text.
+  // A value to write is its 16 octets, and the conversion from them makes the UUID written.
   if (c.value !== undefined) {
-    const value = c.value;
-    return [...out, ...judgeWrite(c, () => uuidFromBytes(octetsOfValue(value)))];
+    const octets = octetsOfValue(c.value);
+    return [...out, ...judgeWrites(c, uuidFromBytes(octets), octets)];
   }
 
-  const plain = c.options === undefined;
-  const text = c.input;
-  if (text !== undefined) {
-    out.push(...judgeRead(c, question(c, text, 'text', parser, plain)));
-    // The same text as its UTF-8 octets, where it has any: the index then counts octets.
-    if (!hasLoneSurrogate(text)) {
-      const index = c.refused?.index;
-      const overOctets: HubCase =
-        c.refused === undefined || index === undefined
-          ? c
-          : { ...c, refused: { ...c.refused, index: utf8Index(text, index) } };
-      const octets = new TextEncoder().encode(text);
-      out.push(
-        ...judgeRead(overOctets, question(c, octets, 'UTF-8', parser, plain)),
-        ...judgeRead(overOctets, question(c, within(octets), 'a view of UTF-8', parser, plain)),
-      );
-    }
-  } else if (c.octets !== undefined) {
-    out.push(
-      ...judgeRead(c, question(c, c.octets, 'octets', parser, plain)),
-      ...judgeRead(c, question(c, within(c.octets), 'a view of octets', parser, plain)),
-    );
-  } else {
+  if (c.input === undefined && c.octets === undefined) {
     return [...out, 'the case holds no input, no octets and no value'];
   }
+  for (const given of givens(c)) {
+    const asked = typeof given.text === 'string' ? c : inOctets(c);
+    const [uuid, ...others] = questions(c, given);
+    if (uuid !== undefined) out.push(...judgeRead(asked, uuid));
+    // The text as given and the halves have no writer: the UUID read is the one written.
+    const { written: _written, ...unwritten } = asked;
+    for (const question of others) out.push(...judgeRead(unwritten, question));
+  }
+  out.push(...judgeWriteString(c));
 
   if (c.accepted !== undefined) {
     // What the case states, so that a wrong read is not also what the next checks are held to.
@@ -263,17 +396,15 @@ function judge(c: HubCase): string[] {
     if (base16(uuidToBytes(uuid)) !== base16(octets)) {
       out.push(`uuidToBytes wrote ${base16(uuidToBytes(uuid))}, expected ${base16(octets)}`);
     }
-    const broken = parser.violation(uuid);
-    if (broken !== undefined) {
-      out.push(`parser.violation answered ${broken}, expected none`);
-    }
+    out.push(...judgeWrites(c, uuid, octets));
   } else if (c.refused?.constraint !== undefined) {
-    // The text is of the form, so it is read with no option, and the parser judges the value.
-    const uuid = parseUuid(text ?? c.octets ?? '');
-    const named = parser.violation(uuid);
-    const broken = named === undefined ? undefined : stated(c, named);
-    if (broken !== c.refused.constraint) {
-      out.push(`parser.violation answered ${String(broken)}, expected ${c.refused.constraint}`);
+    // The text is of the form, so it is read with no option, and written by the case's format,
+    // which refuses it for the option that refused the text.
+    const read = STANDARD_UUID_FORMAT.tryRead(c.input ?? c.octets ?? '');
+    if (read === undefined) {
+      out.push('the format of no option refused a text refused for an option');
+    } else {
+      out.push(...judgeWrites(c, read, uuidToBytes(read)));
     }
   }
   return out;

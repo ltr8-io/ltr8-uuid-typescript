@@ -1,18 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import {
-  isValidUuid,
-  parseUuid,
-  tryParseUuid,
-  uuidToBytes,
-  UuidSyntaxError,
-  type UuidSyntaxReason,
-} from '../src/index.js';
+import { uuidToBytes, UuidSyntaxError, type UuidSyntaxReason } from '../src/index.js';
+import { STANDARD } from './support.js';
 
 /**
- * `parseUuid` accepts the 36-character form and nothing else, and refuses everything else with
- * the reason and index of the first character out of place, or the length where every character
- * up to the 36th is as required. `tryParseUuid` and `isValidUuid` accept and refuse the same
- * texts, and throw nothing.
+ * The read of the format of no option accepts the 36-character form and nothing else, and refuses
+ * everything else with the reason and index of the first character out of place, or the length
+ * where every character up to the 36th is as required. `tryRead` and `isValid` accept and refuse
+ * the same texts, and throw nothing.
  */
 const VALID = 'f81d4fae-7dec-11d0-a765-00a0c91e6bf6';
 
@@ -38,7 +32,7 @@ const NOT_STRINGS: readonly unknown[] = [
 
 function refusal(text: string): string {
   try {
-    parseUuid(text);
+    STANDARD.read(text);
   } catch (e) {
     if (e instanceof UuidSyntaxError) {
       return `${e.reason} ${String(e.index)}`;
@@ -104,32 +98,32 @@ const refusals: readonly (readonly [string, UuidSyntaxReason, number])[] = [
   [`\u0000${VALID.slice(1)}`, 'DIGIT', 0],
 ];
 
-describe('parseUuid', () => {
+describe('read', () => {
   it('reads the digits of each group in order', () => {
-    expect(Array.from(uuidToBytes(parseUuid('01234567-89ab-cdef-0123-456789abcdef')))).toEqual([
+    expect(Array.from(uuidToBytes(STANDARD.read('01234567-89ab-cdef-0123-456789abcdef')))).toEqual([
       0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd,
       0xef,
     ]);
   });
 
   it('accepts upper-case digits and answers them in lower case', () => {
-    expect(parseUuid('ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB')).toBe(
+    expect(STANDARD.read('ABCDEFAB-CDEF-ABCD-EFAB-CDEFABCDEFAB')).toBe(
       'abcdefab-cdef-abcd-efab-cdefabcdefab',
     );
   });
 
   it('accepts mixed-case digits', () => {
-    expect(parseUuid('F81d4FAE-7dEc-11D0-a765-00A0c91E6bF6')).toBe(parseUuid(VALID));
+    expect(STANDARD.read('F81d4FAE-7dEc-11D0-a765-00A0c91E6bF6')).toBe(STANDARD.read(VALID));
   });
 
   it('accepts every hexadecimal digit in either case', () => {
-    expect(parseUuid('01234567-89AB-CDEF-ABCD-EF0123456789')).toBe(
-      parseUuid('01234567-89ab-cdef-abcd-ef0123456789'),
+    expect(STANDARD.read('01234567-89AB-CDEF-ABCD-EF0123456789')).toBe(
+      STANDARD.read('01234567-89ab-cdef-abcd-ef0123456789'),
     );
   });
 
   it('answers text already in lower case as it stands', () => {
-    expect(parseUuid(VALID)).toBe(VALID);
+    expect(STANDARD.read(VALID)).toBe(VALID);
   });
 
   it.each(refusals)(
@@ -140,40 +134,40 @@ describe('parseUuid', () => {
   );
 
   it('refuses with a SyntaxError', () => {
-    expect(() => parseUuid('not a uuid')).toThrow(SyntaxError);
+    expect(() => STANDARD.read('not a uuid')).toThrow(SyntaxError);
   });
 
   it('names the error for what it is', () => {
-    expect(() => parseUuid('not a uuid')).toThrow(
+    expect(() => STANDARD.read('not a uuid')).toThrow(
       expect.objectContaining({ name: 'UuidSyntaxError' }),
     );
   });
 
   it.each(NOT_STRINGS)('refuses %j, which is no text, with a TypeError', (value) => {
-    expect(() => parseUuid(value as string)).toThrow(
+    expect(() => STANDARD.read(value as string)).toThrow(
       new TypeError('text must be a string or a Uint8Array'),
     );
   });
 });
 
-describe('tryParseUuid and isValidUuid', () => {
+describe('tryRead and isValid', () => {
   it.each(ACCEPTED)('answer the UUID of %s, and that it is one', (text, uuid) => {
-    expect([tryParseUuid(text), isValidUuid(text)]).toEqual([uuid, true]);
+    expect([STANDARD.tryRead(text), STANDARD.isValid(text)]).toEqual([uuid, true]);
   });
 
-  it.each(ACCEPTED)('answer for %s the UUID parseUuid does', (text) => {
-    expect(tryParseUuid(text)).toBe(parseUuid(text));
+  it.each(ACCEPTED)('answer for %s the UUID read does', (text) => {
+    expect(STANDARD.tryRead(text)).toBe(STANDARD.read(text));
   });
 
   it.each(refusals)('answer nothing for %j, and that it is no UUID', (text) => {
-    expect([tryParseUuid(text), isValidUuid(text)]).toEqual([undefined, false]);
+    expect([STANDARD.tryRead(text), STANDARD.isValid(text)]).toEqual([undefined, false]);
   });
 
   // An array of one text reads as that text wherever a value is made into a string.
   it.each([...NOT_STRINGS, [VALID]])(
     'answer nothing for %j, which is no text, and throw nothing',
     (value) => {
-      expect([tryParseUuid(value as string), isValidUuid(value as string)]).toEqual([
+      expect([STANDARD.tryRead(value as string), STANDARD.isValid(value as string)]).toEqual([
         undefined,
         false,
       ]);

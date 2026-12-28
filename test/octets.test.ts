@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  isValidUuid,
-  parseUuid,
-  tryParseUuid,
-  UuidConstraintError,
-  uuidParser,
-  UuidSyntaxError,
-  type UuidParser,
-} from '../src/index.js';
+import { UuidConstraintError, uuidFormat, UuidSyntaxError, type UuidFormat } from '../src/index.js';
+import { STANDARD } from './support.js';
 
 /**
  * A text held as its octets, ASCII or UTF-8, is read as the string it encodes: the same UUID,
@@ -17,8 +10,8 @@ import {
 const VALID = 'f81d4fae-7dec-11d0-a765-00a0c91e6bf6';
 const V1 = 'c232ab00-9414-11ec-b3c8-9f6bdeced846';
 const V7 = '017f22e2-79b0-7cc3-98c4-dc0c0c07398f';
-const V7_ONLY = uuidParser({ versions: [7] });
-const ANY = uuidParser();
+const V7_ONLY = uuidFormat({ versions: [7] });
+const ANY = uuidFormat();
 
 const TEXTS: readonly string[] = [
   VALID,
@@ -85,41 +78,51 @@ function refusalOf(parse: () => unknown): unknown {
 describe('a UUID read from the octets of its text', () => {
   it.each(TEXTS)('reads the octets of %j as the string they encode', (text) => {
     const octets = utf8(text);
-    const expected = outcome(() => parseUuid(text));
+    const expected = outcome(() => STANDARD.read(text));
     const accepted = expected.startsWith('value');
     expect([
-      outcome(() => parseUuid(octets)),
-      outcome(() => ANY.parse(octets)),
-      tryParseUuid(octets),
-      isValidUuid(octets),
-      ANY.tryParse(octets),
+      outcome(() => STANDARD.read(octets)),
+      outcome(() => ANY.read(octets)),
+      STANDARD.tryRead(octets),
+      STANDARD.isValid(octets),
+      ANY.tryRead(octets),
       ANY.isValid(octets),
-    ]).toEqual([expected, expected, tryParseUuid(text), accepted, tryParseUuid(text), accepted]);
+    ]).toEqual([
+      expected,
+      expected,
+      STANDARD.tryRead(text),
+      accepted,
+      STANDARD.tryRead(text),
+      accepted,
+    ]);
   });
 
-  it.each(TEXTS)('a parser judges the octets of %j as it judges the string', (text) => {
-    const octets = utf8(text);
-    expect([
-      outcome(() => V7_ONLY.parse(octets)),
-      V7_ONLY.tryParse(octets),
-      V7_ONLY.isValid(octets),
-    ]).toEqual([outcome(() => V7_ONLY.parse(text)), V7_ONLY.tryParse(text), V7_ONLY.isValid(text)]);
-  });
+  it.each(TEXTS)(
+    'a format with options judges the octets of %j as it judges the string',
+    (text) => {
+      const octets = utf8(text);
+      expect([
+        outcome(() => V7_ONLY.read(octets)),
+        V7_ONLY.tryRead(octets),
+        V7_ONLY.isValid(octets),
+      ]).toEqual([outcome(() => V7_ONLY.read(text)), V7_ONLY.tryRead(text), V7_ONLY.isValid(text)]);
+    },
+  );
 
   it('answers the text in lower case, which is the UUID', () => {
-    expect(parseUuid(ascii(VALID.toUpperCase()))).toBe(VALID);
+    expect(STANDARD.read(ascii(VALID.toUpperCase()))).toBe(VALID);
   });
 
   it('reads a view of a larger array as its own text, and indexes a refusal into the view', () => {
     const buffer = ascii(`{"id":"${V1}00"}`);
     const from = 7;
     expect([
-      parseUuid(buffer.subarray(from, from + 36)),
-      outcome(() => parseUuid(buffer.subarray(from, from + 9))),
-      outcome(() => parseUuid(buffer.subarray(from, from + 37))),
-      outcome(() => parseUuid(buffer.subarray(from, from))),
-      outcome(() => parseUuid(buffer.subarray(from - 1, from + 35))),
-      outcome(() => parseUuid(buffer)),
+      STANDARD.read(buffer.subarray(from, from + 36)),
+      outcome(() => STANDARD.read(buffer.subarray(from, from + 9))),
+      outcome(() => STANDARD.read(buffer.subarray(from, from + 37))),
+      outcome(() => STANDARD.read(buffer.subarray(from, from))),
+      outcome(() => STANDARD.read(buffer.subarray(from - 1, from + 35))),
+      outcome(() => STANDARD.read(buffer)),
     ]).toEqual([
       V1,
       'syntax LENGTH 9',
@@ -132,7 +135,7 @@ describe('a UUID read from the octets of its text', () => {
 
   it('does not keep the array', () => {
     const octets = ascii(VALID);
-    const uuid = parseUuid(octets);
+    const uuid = STANDARD.read(octets);
     octets.fill(0x30);
     expect(uuid).toBe(VALID);
   });
@@ -144,13 +147,13 @@ describe('a UUID read from the octets of its text', () => {
       return Uint8Array.from(out);
     };
     expect([
-      outcome(() => parseUuid(at(0, 0xff))),
-      outcome(() => parseUuid(at(8, 0xff))),
-      outcome(() => parseUuid(at(35, 0xc0))),
-      outcome(() => parseUuid(Uint8Array.from([...ascii(VALID), 0xff]))),
-      outcome(() => parseUuid(Uint8Array.from([...ascii(VALID), 0xed, 0xa0, 0x80]))),
+      outcome(() => STANDARD.read(at(0, 0xff))),
+      outcome(() => STANDARD.read(at(8, 0xff))),
+      outcome(() => STANDARD.read(at(35, 0xc0))),
+      outcome(() => STANDARD.read(Uint8Array.from([...ascii(VALID), 0xff]))),
+      outcome(() => STANDARD.read(Uint8Array.from([...ascii(VALID), 0xed, 0xa0, 0x80]))),
       // An overlong encoding of a hyphen, where a hyphen belongs, is no hyphen.
-      outcome(() => parseUuid(at(8, 0xc0, 0xad))),
+      outcome(() => STANDARD.read(at(8, 0xc0, 0xad))),
     ]).toEqual([
       'syntax DIGIT 0',
       'syntax SEPARATOR 8',
@@ -171,12 +174,12 @@ describe('a UUID read from the octets of its text', () => {
       for (let value = 0; value <= 0xff; value++) {
         octets[at] = value;
         const text = String.fromCharCode(...octets);
-        const expected = outcome(() => parseUuid(text));
-        const answered = outcome(() => parseUuid(octets));
+        const expected = outcome(() => STANDARD.read(text));
+        const answered = outcome(() => STANDARD.read(octets));
         if (
           answered !== expected ||
-          isValidUuid(octets) !== isValidUuid(text) ||
-          tryParseUuid(octets) !== tryParseUuid(text)
+          STANDARD.isValid(octets) !== STANDARD.isValid(text) ||
+          STANDARD.tryRead(octets) !== STANDARD.tryRead(text)
         ) {
           differing.push(`${String(value)} at ${String(at)}: ${answered}, expected ${expected}`);
         }
@@ -187,7 +190,7 @@ describe('a UUID read from the octets of its text', () => {
   });
 
   it('a refusal by a constraint names the option and holds no UUID', () => {
-    const refusal = refusalOf(() => V7_ONLY.parse(ascii(V1.toUpperCase())));
+    const refusal = refusalOf(() => V7_ONLY.read(ascii(V1.toUpperCase())));
     expect(refusal).toEqual(new UuidConstraintError('VERSIONS'));
     expect(refusal).not.toHaveProperty('uuid');
   });
@@ -202,7 +205,7 @@ describe('a UUID read from the octets of its text', () => {
   ])(
     'the message of a refusal of octets, %s, states the index or the length alone',
     (_name, octets, message) => {
-      expect(refusalOf(() => parseUuid(octets))).toEqual(
+      expect(refusalOf(() => STANDARD.read(octets))).toEqual(
         expect.objectContaining({ name: 'UuidSyntaxError', message }),
       );
     },
@@ -216,9 +219,9 @@ describe('a UUID read from the octets of its text', () => {
     ['a Uint8ClampedArray', Uint8ClampedArray.from(ascii(VALID))],
   ];
 
-  it.each(notOctets)('%s is no text: parse refuses it with a TypeError', (_name, value) => {
-    const parsers: readonly UuidParser['parse'][] = [parseUuid, ANY.parse];
-    expect(parsers.map((parse) => refusalOf(() => parse(value as Uint8Array)))).toEqual([
+  it.each(notOctets)('%s is no text: read refuses it with a TypeError', (_name, value) => {
+    const reads: readonly UuidFormat['read'][] = [STANDARD.read, ANY.read];
+    expect(reads.map((read) => refusalOf(() => read(value as Uint8Array)))).toEqual([
       new TypeError('text must be a string or a Uint8Array'),
       new TypeError('text must be a string or a Uint8Array'),
     ]);
@@ -227,9 +230,9 @@ describe('a UUID read from the octets of its text', () => {
   it.each(notOctets)('%s is no text to the forms that do not throw', (_name, value) => {
     const given = value as Uint8Array;
     expect([
-      tryParseUuid(given),
-      isValidUuid(given),
-      ANY.tryParse(given),
+      STANDARD.tryRead(given),
+      STANDARD.isValid(given),
+      ANY.tryRead(given),
       ANY.isValid(given),
     ]).toEqual([undefined, false, undefined, false]);
   });

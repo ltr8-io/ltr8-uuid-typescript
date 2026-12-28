@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   uuidOptionViolations,
-  uuidParser,
+  uuidFormat,
   type UuidOptionViolation,
-  type UuidParserOptions,
+  type UuidFormatOptions,
   type UuidVariant,
 } from '../src/index.js';
 
 /**
  * `uuidOptionViolations`: every violation of the options, in the order it documents, with the
  * rule, the option, the other option, the index of the entry at fault and the words; and
- * `uuidParser` refusing exactly where it reports one, in the words of the first.
+ * `uuidFormat` refusing exactly where it reports one, in the words of the first.
  */
 const PAST_32_BITS = 2_147_483_648;
 
@@ -27,7 +27,7 @@ function empty(option: 'variants' | 'versions'): UuidOptionViolation {
   return {
     rule: 'EMPTY',
     option,
-    message: `${option} is empty, so the parser would admit nothing`,
+    message: `${option} is empty, so the format would admit nothing`,
   };
 }
 
@@ -38,13 +38,13 @@ function conflict(variants: readonly UuidVariant[]): UuidOptionViolation {
     other: 'variants',
     message:
       `versions is set and variants [${variants.join(', ')}] does not hold IETF, the only ` +
-      'variant in which a UUID has a version, so the parser would admit nothing',
+      'variant in which a UUID has a version, so the format would admit nothing',
   };
 }
 
 type OptionSet = readonly [
   name: string,
-  options: UuidParserOptions,
+  options: UuidFormatOptions,
   expected: readonly UuidOptionViolation[],
 ];
 
@@ -122,10 +122,10 @@ describe('uuidOptionViolations', () => {
   });
 
   it.each(OPTION_SETS)(
-    'uuidParser refuses exactly where a violation is reported, with the first: %s',
+    'uuidFormat refuses exactly where a violation is reported, with the first: %s',
     (_name, options, expected) => {
       const [first] = expected;
-      expect(refusalOf(() => uuidParser(options))).toEqual(
+      expect(refusalOf(() => uuidFormat(options))).toEqual(
         first === undefined ? undefined : new RangeError(first.message),
       );
     },
@@ -138,7 +138,7 @@ describe('uuidOptionViolations', () => {
   it('zero is a version whichever its sign', () => {
     expect([
       uuidOptionViolations({ versions: [-0] }),
-      uuidParser({ versions: [-0] }).isValid('919108f7-52d1-0320-9bac-f847db4148a8'),
+      uuidFormat({ versions: [-0] }).isValid('919108f7-52d1-0320-9bac-f847db4148a8'),
     ]).toEqual([[], true]);
   });
 
@@ -156,8 +156,20 @@ describe('uuidOptionViolations', () => {
     ['a variant unknown', { variants: ['RFC_9562'] }, 'variants must hold only variants of a UUID'],
     ['versions that are no array', { versions: 7 }, 'versions must be an array'],
     ['a version that is text', { versions: ['7'] }, 'versions must hold only numbers'],
+    ['a read refusal that is no object', { readRefusal: 'mine' }, 'readRefusal must be an object'],
+    [
+      'a read refusal that lacks a method',
+      { readRefusal: { syntax: () => new Error('x') } },
+      'readRefusal.constraint must be a function',
+    ],
+    [
+      'a write refusal whose method is no function',
+      { writeRefusal: { syntax: () => new Error('x'), constraint: 'x' } },
+      'writeRefusal.constraint must be a function',
+    ],
+    ['a write refusal of null', { writeRefusal: null }, 'writeRefusal must be an object'],
   ])('%s are a TypeError and no violation', (_name, options, message) => {
-    expect(refusalOf(() => uuidOptionViolations(options as UuidParserOptions))).toEqual(
+    expect(refusalOf(() => uuidOptionViolations(options as UuidFormatOptions))).toEqual(
       new TypeError(message),
     );
   });

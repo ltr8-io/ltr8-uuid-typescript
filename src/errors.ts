@@ -17,8 +17,8 @@ import { codePointLength } from '@ltr8/unicode-units';
 export type UuidSyntaxReason = 'LENGTH' | 'SEPARATOR' | 'DIGIT';
 
 /**
- * The option of a parser that refused a UUID, named as the option is, in the order a parser
- * judges them:
+ * The option of a format that refused a UUID, read or written, named as the option is, in the
+ * order a format judges them:
  *
  * - `VARIANTS`: `variants` is set, and the UUID's variant is not one it lists.
  * - `VERSIONS`: `versions` is set, and the UUID is not of the variant `IETF`, the only one in
@@ -34,42 +34,13 @@ export type UuidSyntaxReason = 'LENGTH' | 'SEPARATOR' | 'DIGIT';
 export type UuidConstraint = 'VARIANTS' | 'VERSIONS';
 
 /**
- * Why and where a text is not a UUID's, as data: what `uuidRefusal` answers and a
- * {@link UuidSyntaxError} states.
- */
-export interface UuidSyntaxRefusal {
-  /** Why the text was refused. */
-  readonly reason: UuidSyntaxReason;
-  /**
-   * The index, from 0, of the character refused: into the UTF-16 units of a string and into the
-   * octets of an array, as that of a {@link UuidSyntaxError} is. Every reason states one.
-   */
-  readonly index: number;
-}
-
-/**
- * The option of a parser that refused the UUID a text names, as data: what a
- * {@link UuidConstraintError} states. It holds nothing of the text, the UUID included.
- */
-export interface UuidConstraintRefusal {
-  /** The first option, in the order a parser judges them, that refused the UUID. */
-  readonly constraint: UuidConstraint;
-}
-
-/**
- * Why a parser refused a text, as data: `'reason' in refusal` where the text is not a UUID's,
- * `'constraint' in refusal` where it is and an option refused the UUID.
- */
-export type UuidRefusal = UuidSyntaxRefusal | UuidConstraintRefusal;
-
-/**
- * Thrown by `parseUuid`, and by the `parse` of a parser made by `uuidParser`, when the text is
- * not a UUID's 36-character form, and by nothing else. {@link reason} and {@link index} say what
- * was wrong and where, and are the same in every port of this library. The message is for
- * reading and may change. It states the reason, the index and, where the reason is `LENGTH`, the
- * length found, and nothing of the text: no character and no octet of it, so that it is safe to
- * log whatever the text. A caller that shows the text quotes it itself, with
- * ltr8-unicode-units' `quote`.
+ * Thrown by a format's read refusal of no caller's, `UUID_READ_REFUSAL`, where the text is not a
+ * UUID's 36-character form, and by its write refusal, `UUID_WRITE_REFUSAL`, where a text given to
+ * `writeString` is not. {@link reason} and {@link index} say what was wrong and where, and are the
+ * same in every port of this library. The message is for reading and may change. It states the
+ * reason, the index and, where the reason is `LENGTH`, the length found, and nothing of the text:
+ * no character and no octet of it, so that it is safe to log whatever the text. A caller that shows
+ * the text quotes it itself, with ltr8-unicode-units' `quote`.
  */
 export class UuidSyntaxError extends SyntaxError {
   override readonly name = 'UuidSyntaxError';
@@ -99,16 +70,17 @@ export class UuidSyntaxError extends SyntaxError {
 }
 
 /**
- * Thrown by the `parse` of a parser made by `uuidParser` when the text is a UUID and the
- * parser's options refuse it: another class than {@link UuidSyntaxError}, so that text not of
- * the form and a UUID outside the options are told apart. {@link constraint} names the option.
- * The message is for reading and may change; it names the option and holds nothing of the text,
- * neither the UUID nor its variant or version, so that it is safe to log.
+ * Thrown by a format's refusals of no caller's, `UUID_READ_REFUSAL` and `UUID_WRITE_REFUSAL`,
+ * where a text read is a UUID, or a UUID is written, and the format's options refuse it: another
+ * class than {@link UuidSyntaxError}, so that text not of the form and a UUID outside the options
+ * are told apart. {@link constraint} names the option. The message is for reading and may change;
+ * it names the option and holds nothing of the text, neither the UUID nor its variant or version,
+ * so that it is safe to log.
  */
 export class UuidConstraintError extends RangeError {
   override readonly name = 'UuidConstraintError';
 
-  /** The first option, in the order a parser judges them, that refused the UUID. */
+  /** The first option, in the order a format judges them, that refused the UUID. */
   readonly constraint: UuidConstraint;
 
   constructor(constraint: UuidConstraint) {
@@ -122,9 +94,8 @@ export class UuidConstraintError extends RangeError {
 }
 
 /**
- * Every refusal of a text by `parseUuid` or a parser's `parse`: a {@link UuidSyntaxError} where
- * the text is not a UUID's, a {@link UuidConstraintError} where an option refused the UUID it
- * names. Each keeps its own host class, so the union has no class of its own;
+ * Every error the library's own refusals throw: a {@link UuidSyntaxError} where the text is not a
+ * UUID's, a {@link UuidConstraintError} where an option refused the UUID read or written. Each keeps its own host class, so the union has no class of its own;
  * {@link isUuidParserError} stands for catching it, and `instanceof` narrows over it. A minor
  * version may add a kind of refusal, as it may a reason; a caller that matches every kind keeps a
  * default case.
@@ -133,7 +104,7 @@ export type UuidParserError = UuidSyntaxError | UuidConstraintError;
 
 /**
  * Whether `e` is a {@link UuidParserError}: one of its kinds, and not any other `SyntaxError` or
- * `RangeError`, such as the `RangeError` of options no parser can be made with or of octets that
+ * `RangeError`, such as the `RangeError` of options no format can be made with or of octets that
  * are not 16. It throws nothing, whatever it is given.
  */
 export function isUuidParserError(e: unknown): e is UuidParserError {

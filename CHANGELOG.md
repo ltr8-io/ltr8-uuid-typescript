@@ -5,6 +5,61 @@ port; its patch is this port's own.
 
 ## Unreleased
 
+A format in place of the parsers, for ltr8-io/ltr8-io-standards#99, as the Java port's is. Against
+1.0.0 it removes released names; it is not released, and no version is set for it. The README's
+From 1.0 lists what replaces each.
+
+What a caller of 1.0.0 loses:
+
+- `parseUuid`, `tryParseUuid` and `isValidUuid`: `STANDARD_UUID_FORMAT`'s `read`, `tryRead` and
+  `isValid`.
+- `uuidParser`, and the types `UuidParser` and `UuidParserOptions`, with a parser's `parse`,
+  `tryParse`, `isValid` and `options`: `uuidFormat`, `UuidFormat` and `UuidFormatOptions`, and a
+  format's `read`, `tryRead`, `isValid` and `options`.
+- A parser's `violation(uuid)`, which answered the constraint a UUID breaks: a format's
+  `isWritable(uuid)` answers whether it breaks one, and `write(uuid)` throws the
+  `UuidConstraintError` that names it, or hands it to the caller's `writeRefusal`.
+- `uuidRefusal` and a parser's `refusal`, and the types `UuidRefusal`, `UuidSyntaxRefusal` and
+  `UuidConstraintRefusal`, the refusal as data: the errors carry the same, and a caller's
+  `readRefusal` is handed it with no error made.
+
+What it gains:
+
+- `UuidFormat`: one frozen object that reads a UUID and writes it, made by `uuidFormat(options)` of
+  `variants`, `versions`, `readRefusal` and `writeRefusal`. `STANDARD_UUID_FORMAT` is the format of
+  no option.
+- Its reads `read`, `readValue` and `readString`, with a `tryRead…` beside each and `isValid`, each
+  of a string or a `Uint8Array`, whole or a range `from` to `to`, an index into the whole text. A
+  range is new: 1.0.0 read no part of a larger text. `readValue` hands the two halves, each a
+  `bigint` from 0 to 2^64 - 1, to a caller's `UuidValue`, which is new. `readString` answers the
+  text as given.
+- Its writes `write` of a `Uuid`, `writeParts` of the two halves and `writeString` of a text, each
+  answering a string, with `isWritable`, `isWritableParts` and `isWritableString`, which never throw
+  for the value they are given: each answers `false` for what is no value of its kind, where the
+  write throws `TypeError`, and `writeParts` a `RangeError` for a half out of its range. A write
+  refuses a UUID the options refuse, for the constraint its read would give.
+- `UuidReadRefusal` and `UuidWriteRefusal`, whose methods `syntax` and `constraint` answer the error
+  a refused read or write throws; `UUID_READ_REFUSAL` and `UUID_WRITE_REFUSAL` are the library's.
+  Each is handed the format that refused, then why: a read's the very text it was given and its
+  range, a write's the caller's text, or the text the write would have answered. A `constraint`
+  is handed the constraint, the UUID's variant and its four version bits.
+
+What changed:
+
+- `options` holds each list as given, and is absent where it was not given: 1.0.0's parser
+  answered an empty list for an option unset. A version of `-0` is held as `0`.
+- A message of an option no format can be made with says "format" where it said "parser".
+- Octets are read through the host's own `%TypedArray%` getters and by index, and not through a
+  subclass's `length`, `subarray`, species or iterator. A view over a detached buffer or out of its
+  buffer's bounds holds no octets.
+- Each option is read once, where the format is made, and a list by index over one read of its
+  length, so no iterator of the caller's is called. A refusal's methods are read once, and called
+  with the caller's object as `this`; a method changed after changes nothing.
+- The hub's suite is read at its commit `0e21886`, whose cases are those 1.0.0 was held to.
+
+`Uuid`, `NIL_UUID`, `MAX_UUID`, the functions of the value, the reasons, the constraints, the
+errors and `isUuidParserError` are unchanged.
+
 ## 1.0.0 - 2026-12-17
 
 The first release. It reads, writes and inspects the UUIDs of RFC 9562, and makes none
