@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -403,6 +405,28 @@ describe('the adapter of ltr8-uuid', () => {
     expect(adapter.declared ?? {}).toEqual({});
     expect(adapter.own ?? {}).toEqual({});
     expect(adapter.differences ?? {}).toEqual({});
+  });
+
+  it('gives each form of octets as it names it, holding the octets given', () => {
+    const octets = Uint8Array.of(0x30, 0x2d, 0x61);
+    const forms = new Map((UUID.octetForms ?? []).map((form) => [form.name, form.make(octets)]));
+    expect([...forms.keys()]).toEqual([
+      'a Buffer',
+      'a view of a SharedArrayBuffer',
+      'a Uint8Array of another realm',
+    ]);
+    const buffer = forms.get('a Buffer');
+    expect(Buffer.isBuffer(buffer)).toBe(true);
+    const shared = forms.get('a view of a SharedArrayBuffer') as Uint8Array;
+    expect(shared.buffer instanceof SharedArrayBuffer).toBe(true);
+    expect(shared.byteOffset).toBe(3);
+    const other = forms.get('a Uint8Array of another realm');
+    expect(other instanceof Uint8Array).toBe(false);
+    expect(Object.getPrototypeOf(other)).not.toBe(Uint8Array.prototype);
+    expect(Object.prototype.toString.call(other)).toBe('[object Uint8Array]');
+    for (const [name, form] of forms) {
+      expect(Array.from(form as ArrayLike<number>), name).toEqual([...octets]);
+    }
   });
 });
 
