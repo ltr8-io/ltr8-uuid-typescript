@@ -65,12 +65,22 @@ tests `test/hub/suite.test.ts` and `test/hub/engine.test.ts`; its header says wh
 adapter gives. `test/hub/engine.test.ts` proves, by a small made-up library, each part of the
 contract this library's suite does not reach, each by a wrong answer it fails.
 `test/hub/uuid.ts` is this library's adapter: its format, its entry points, its refusals, the
-caller's refusals each read and write is asked through as well, the conversion from the 16 octets,
-and the figures a run comes to (`COUNTS`). `test/hub/uuid.test.ts` runs the suite through it,
-proves by planted wrong answers each comparison over this library's cases, and holds the order of
-every UUID the suite accepts. Each case's judge tells a tally every entry point it asks, and is
-faulted for one the case's shape requires and it did not ask, and for one it asked that the shape
-does not require; the totals over the suite are held to exact figures, which change with the pin.
+caller's refusals each read and write is asked through as well, the members of a UUID read and the
+conversion from the 16 octets, and the figures a run comes to (`COUNTS`). It calls each function of
+the package that makes a member of the value, and `uuidFromBytes`, through one recorder that tells
+the tally the function's own name and then calls it, and passes on every field of a refusal the
+thrown error holds: its index, its count and its bound. Each case's judge tells a tally every entry
+point it asks, and is faulted for one the case's shape requires and it did not ask, and for one it
+asked that the shape does not require; the totals over the suite are held to exact figures, which
+change with the pin. `test/hub/uuid.test.ts` runs the suite through it. It plants wrong answers of
+the library, and the test of each names the comparison that fails it: the reason, the kind, the
+index moved onto another character in every form, a syntax refusal with no index, an index where
+the case states none, a count where none is due, and each member and conversion asked without the
+call. It holds the package's exports both ways to the names the reader asks, beside a list set
+aside by name, each with why. It holds the declarations empty, the README's list of limits empty,
+and the order of every UUID the suite accepts. A constraint refusal that names an index is not
+faulted: the shared reader compares no index of a constraint, and the test that would fail it is
+marked to fail until the reader does.
 The port declares no capability lacking. It finds the hub where `LTR8_HUB_UUID` names a checkout,
 or in the directory `LTR8_HUBS` names, or in `.references/hubs/`, or beside this repository. **A
 hub that is not found reads green**: its cases skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI

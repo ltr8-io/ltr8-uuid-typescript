@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -7,7 +9,16 @@ import {
   uuidToBytes,
   type Uuid,
 } from '../../src/index.js';
-import { ACCEPTED, CallerRefusal, COUNTS, UUID, uuidAdapter } from './uuid.js';
+import * as PACKAGE from '../../src/index.js';
+import {
+  ACCEPTED,
+  CallerRefusal,
+  COUNTS,
+  REFUSALS,
+  UUID,
+  uuidAdapter,
+  VALUE_FUNCTIONS,
+} from './uuid.js';
 import {
   base16,
   describeHubSuite,
@@ -267,6 +278,202 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-uuid, given a wrong answe
     expect(
       withFormat(c, { violations: { name: 'uuidOptionViolations', refuses: () => false } }),
     ).not.toEqual([]);
+  });
+
+  /**
+   * Each plant below is judged wrong for one reason, which the test names: turned off alone, the
+   * comparison that gives it lets the plant pass, or gives it another reason, and the test fails.
+   */
+  it('fails a read refused at another index that lands on a character, in every form', () => {
+    // A text of ASCII alone, and octets of ASCII but one lone continuation octet, which is one
+    // ill-formed subpart and so one code point: an index moved by one is still before a character
+    // in every form, the UTF-8 forms and the ranges among them.
+    const ascii = (text: string) => /^[\x20-\x7e]*$/.test(text);
+    const moveable = (o: HubCase, length: number) =>
+      o.refused?.reason !== undefined &&
+      typeof o.refused.index === 'number' &&
+      o.refused.index > 0 &&
+      o.refused.index + 1 < length;
+    const ofString = first(
+      (o) => o.input !== undefined && ascii(o.input) && moveable(o, o.input.length),
+    );
+    const ofOctets = first((o) => {
+      if (o.octets === undefined) return false;
+      const wide = o.octets.filter((octet) => octet < 0x20 || octet > 0x7e);
+      return wide.length === 1 && (wide[0] ?? 0) >= 0x80 && (wide[0] ?? 0) <= 0xbf
+        ? moveable(o, o.octets.length)
+        : false;
+    });
+    const moved = (by: number) =>
+      refusing((error) => {
+        if (!(error instanceof UuidSyntaxError)) throw new Error('no syntax refusal to move');
+        return new UuidSyntaxError(error.reason, error.index + by, '');
+      });
+    const forms = Object.keys(COUNTS.asked).filter((name) => name.startsWith('read('));
+    for (const c of [ofString, ofOctets]) {
+      expect(planted(c, 'read', moved(0)), c.id).toEqual([]);
+    }
+    for (const by of [1, -1]) {
+      const faults = [ofString, ofOctets].flatMap((c) => planted(c, 'read', moved(by)));
+      for (const fault of faults) {
+        expect(fault).toMatch(/ refused with .*: the index \d+, expected /);
+      }
+      for (const form of forms) {
+        expect(
+          faults.some((fault) => fault.includes(`.${form}`)),
+          `${form} moved by ${String(by)}`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('fails a syntax refusal that holds no index', () => {
+    const c = first((o) => o.refused?.reason === 'DIGIT' && o.input !== undefined);
+    const faults = planted(
+      c,
+      'read',
+      refusing((error) => {
+        Reflect.deleteProperty(error as object, 'index');
+        return error;
+      }),
+    );
+    expect(faults).not.toEqual([]);
+    for (const fault of faults) expect(fault).toMatch(/ refused with .*: no index, expected /);
+  });
+
+  it('fails the library naming an index where the case states none', () => {
+    // No reason of this library names no position, so no case states a syntax refusal with no
+    // index: the case is planted, and the library's refusal names its index.
+    const c = first((o) => o.refused?.reason === 'DIGIT' && o.input !== undefined);
+    const refused = { reason: 'DIGIT' };
+    const faults = HUB === undefined ? [] : judgeCase(HUB, { ...c, refused });
+    expect(faults).not.toEqual([]);
+    for (const fault of faults) {
+      expect(fault).toMatch(/ refused with .*: an index, where the refusal names no position, /);
+    }
+  });
+
+  it('fails a constraint refusal that holds a count where none is due', () => {
+    const c = first((o) => o.refused?.constraint === 'versions' && o.input !== undefined);
+    const value = first((o) => valueUnder(o) && o.refused?.constraint === 'variants');
+    for (const [k, member] of [
+      [c, 'read'],
+      [c, 'write'],
+      [value, 'write'],
+      [value, 'writeParts'],
+    ] as const) {
+      const faults = planted(
+        k,
+        member,
+        refusing((error) => Object.assign(error as object, { count: 7 })),
+      );
+      expect(faults, member).not.toEqual([]);
+      for (const fault of faults) expect(fault).toContain('a count, where the refusal holds none');
+    }
+  });
+
+  // The contract's constraint refusal names no index, and the shared reader compares none of a
+  // constraint: this fails until the reader holds it, which is the shared reader's to add.
+  it.fails('fails a constraint refusal that holds an index', () => {
+    const c = first((o) => o.refused?.constraint === 'versions' && o.input !== undefined);
+    const faults = planted(
+      c,
+      'read',
+      refusing((error) => Object.assign(error as object, { index: 0 })),
+    );
+    expect(faults).not.toEqual([]);
+  });
+
+  it('fails a syntax refusal that holds a count', () => {
+    const c = first((o) => o.refused?.reason === 'LENGTH' && o.input !== undefined);
+    const faults = planted(
+      c,
+      'read',
+      refusing((error) => Object.assign(error as object, { count: 7 })),
+    );
+    expect(faults).not.toEqual([]);
+    for (const fault of faults) expect(fault).toContain('a count, where the refusal holds none');
+  });
+
+  it('fails a value read whose members are right where no function of the package made them', () => {
+    const c = first((o) => read(o) && o.written !== undefined);
+    // The members the library answers of the UUID, made before the case is judged: the answer is
+    // the same, and only the record of the calls is missing, as of a member spelt by hand.
+    const made = UUID.valueFields?.(c.written);
+    const faults = withFormat(c, { valueFields: () => made as never });
+    expect(faults.filter((fault) => !fault.startsWith('fault of the judge: it asked no '))).toEqual(
+      [],
+    );
+    expect(faults.map((fault) => fault.replace('fault of the judge: it asked no ', ''))).toEqual(
+      VALUE_FUNCTIONS,
+    );
+    // The members asked of a case whose shape does not ask them.
+    const unasked = withFormat(c, { moreRequired: () => [] });
+    for (const name of [...VALUE_FUNCTIONS, 'uuidFromBytes']) {
+      expect(unasked, name).toContain(
+        `fault of the judge: it asked ${name}, which the case's shape does not ask`,
+      );
+    }
+  });
+
+  it('tells the tally a function of the package only by calling it', () => {
+    const adapter = readFileSync(new URL('./uuid.ts', import.meta.url), 'utf8');
+    const told = adapter.match(/\bnoteAsked\(/g) ?? [];
+    expect(told.length, 'noteAsked is called in the recorder alone').toBe(1);
+    expect(adapter).toMatch(/\{\n {2}noteAsked\(fn\.name\);\n {2}return fn\(\.\.\.args\);\n\}/);
+  });
+});
+
+/** The package's exports no case asks, each with why. */
+const SET_ASIDE: Readonly<Record<string, string>> = {
+  NIL_UUID: "a constant, the RFC's nil UUID, held by test/field.test.ts",
+  MAX_UUID: "a constant, the RFC's max UUID, held by test/field.test.ts",
+  isUuidParserError: 'a type guard over the two refusals the reader maps by their classes',
+  UUID_READ_REFUSAL: 'what a format made with no read refusal throws by: the refusals mapped',
+  UUID_WRITE_REFUSAL: 'what a format made with no write refusal throws by: the refusals mapped',
+  compareUuids: "the order, asked by the test of ltr8-uuid's order below over every UUID read",
+};
+
+describe("the package's exports", () => {
+  it('are each asked by the reader, or set aside by name with why', () => {
+    const members = new Set(
+      [...UUID.reads.map((e) => e.name), ...(UUID.writes ?? []).flatMap((e) => [e.name, e.check])]
+        .concat([UUID.writeText?.name, UUID.writeText?.check])
+        .filter((name): name is string => name !== undefined),
+    );
+    // The names the tally holds that are no member of the format, and no note of the reader's.
+    const called = Object.keys(COUNTS.asked)
+      .map((name) => name.replace(/\(.*\)$/, '').replace(/ again$/, ''))
+      .filter((name) => !members.has(name) && name !== 'read back');
+    const asked = new Set([
+      ...called,
+      UUID.factory,
+      ...(UUID.standard === undefined ? [] : [UUID.standard.name]),
+      ...REFUSALS.map((refusal) => refusal.name),
+    ]);
+    expect(
+      [...asked].filter((name) => !(name in PACKAGE)),
+      'asked, and no export',
+    ).toEqual([]);
+    expect(
+      Object.keys(SET_ASIDE).filter((name) => asked.has(name)),
+      'asked and set aside',
+    ).toEqual([]);
+    expect(Object.keys(PACKAGE).sort()).toEqual([...asked, ...Object.keys(SET_ASIDE)].sort());
+    expect(UUID.standard?.format).toBe(PACKAGE.STANDARD_UUID_FORMAT);
+    expect(REFUSALS).toEqual([PACKAGE.UuidSyntaxError, PACKAGE.UuidConstraintError]);
+    for (const name of [...VALUE_FUNCTIONS, PACKAGE.uuidFromBytes.name]) {
+      expect(COUNTS.asked[name], name).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('the adapter of ltr8-uuid', () => {
+  it('declares no capability lacking, no capability of its own and no difference', () => {
+    const adapter = uuidAdapter();
+    expect(adapter.declared ?? {}).toEqual({});
+    expect(adapter.own ?? {}).toEqual({});
+    expect(adapter.differences ?? {}).toEqual({});
   });
 });
 
