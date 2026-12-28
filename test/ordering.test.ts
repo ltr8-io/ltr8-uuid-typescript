@@ -3,7 +3,7 @@ import {
   compareUuids,
   MAX_UUID,
   NIL_UUID,
-  parseUuid,
+  STANDARD_UUID_FORMAT,
   uuidFromBytes,
   uuidToBytes,
 } from '../src/index.js';
@@ -33,7 +33,7 @@ const ASCENDING = [
   'f81d4fae-7dec-11d0-a765-00a0c91e6bf6',
   'ffffffff-ffff-ffff-0000-000000000000',
   'ffffffff-ffff-ffff-ffff-ffffffffffff',
-].map(parseUuid);
+].map((text) => STANDARD_UUID_FORMAT.read(text));
 
 /** The octets of `a` against those of `b`, each an unsigned number, the first most significant. */
 function byOctets(a: Uint8Array, b: Uint8Array): number {
@@ -76,20 +76,20 @@ describe('the order of UUIDs', () => {
   it('a UUID read from upper-case text takes the place of its octets', () => {
     // As text, "A" sorts before "a" and before "9"'s successors only by accident of ASCII: the
     // value is the lower-case text, so the case read has no part in the order.
-    const upper = parseUuid('A0000000-0000-0000-0000-000000000000');
-    const nine = parseUuid('9aaaaaaa-0000-0000-0000-000000000000');
+    const upper = STANDARD_UUID_FORMAT.read('A0000000-0000-0000-0000-000000000000');
+    const nine = STANDARD_UUID_FORMAT.read('9aaaaaaa-0000-0000-0000-000000000000');
     expect(compareUuids(upper, nine)).toBe(1);
   });
 
   it('a top bit set in the first half orders after one clear', () => {
-    const high = parseUuid('80000000-0000-0000-0000-000000000000');
-    const low = parseUuid('7fffffff-ffff-ffff-ffff-ffffffffffff');
+    const high = STANDARD_UUID_FORMAT.read('80000000-0000-0000-0000-000000000000');
+    const low = STANDARD_UUID_FORMAT.read('7fffffff-ffff-ffff-ffff-ffffffffffff');
     expect(compareUuids(high, low)).toBe(1);
   });
 
   it('a top bit set in the second half orders after one clear', () => {
-    const high = parseUuid('00000000-0000-0000-8000-000000000000');
-    const low = parseUuid('00000000-0000-0000-7fff-ffffffffffff');
+    const high = STANDARD_UUID_FORMAT.read('00000000-0000-0000-8000-000000000000');
+    const low = STANDARD_UUID_FORMAT.read('00000000-0000-0000-7fff-ffffffffffff');
     expect(compareUuids(high, low)).toBe(1);
   });
 
@@ -101,17 +101,17 @@ describe('the order of UUIDs', () => {
   it.each(['f81d4fae-7dec-11d0-a765-00a0c91e6bf6', '80000000-0000-0000-8000-000000000000'])(
     '%s is the same UUID however it is made',
     (text) => {
-      const parsed = parseUuid(text);
-      expect([parseUuid(text.toUpperCase()), uuidFromBytes(uuidToBytes(parsed))]).toEqual([
-        parsed,
-        parsed,
-      ]);
+      const parsed = STANDARD_UUID_FORMAT.read(text);
+      expect([
+        STANDARD_UUID_FORMAT.read(text.toUpperCase()),
+        uuidFromBytes(uuidToBytes(parsed)),
+      ]).toEqual([parsed, parsed]);
     },
   );
 
   it('the same UUID is one key of a Map and one member of a Set', () => {
-    const lower = parseUuid('f81d4fae-7dec-11d0-a765-00a0c91e6bf6');
-    const upper = parseUuid('F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6');
+    const lower = STANDARD_UUID_FORMAT.read('f81d4fae-7dec-11d0-a765-00a0c91e6bf6');
+    const upper = STANDARD_UUID_FORMAT.read('F81D4FAE-7DEC-11D0-A765-00A0C91E6BF6');
     expect(new Set([lower, upper, uuidFromBytes(uuidToBytes(lower))]).size).toBe(1);
   });
 

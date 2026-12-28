@@ -1,3 +1,5 @@
+import { isUint8Array, octetsOf } from './octets.js';
+
 declare const brand: unique symbol;
 
 /**
@@ -9,11 +11,11 @@ declare const brand: unique symbol;
  * order as strings is the order of their 16 octets as unsigned numbers, the first most
  * significant ({@link compareUuids}).
  *
- * Only a parse of text (`parseUuid`, `tryParseUuid`, and those of a `uuidParser`) and
- * {@link uuidFromBytes} make one, and the type says so: a string that came from none of them is
- * not assignable to it. Any 128 bits make a `Uuid`, whatever their variant and version;
- * `uuidVariant`, `uuidVersion` and `uuidTimestamp` say what they mean. Nothing here makes a UUID
- * of any version: there is no clock, no randomness and no hashing.
+ * Only a read of a format (`read` and `tryRead` of a `UuidFormat`) and {@link uuidFromBytes}
+ * make one, and the type says so: a string that came from none of them is not assignable to it.
+ * Any 128 bits make a `Uuid`, whatever their variant and version; `uuidVariant`, `uuidVersion`
+ * and `uuidTimestamp` say what they mean. Nothing here makes a UUID of any version: there is no
+ * clock, no randomness and no hashing.
  */
 export type Uuid = string & { readonly [brand]: true };
 
@@ -32,24 +34,26 @@ export function minted(text: string): Uuid {
 
 /**
  * Makes a UUID from its 16 octets, the first the most significant: the first octet is the first
- * two digits of the text. The array is read and not kept.
+ * two digits of the text. The array is read and not kept. A `Uint8Array` is judged by the host's
+ * brand, and read through the host's own getters, as a format's read reads octets.
  *
  * @throws RangeError if `octets` does not hold exactly 16
  * @throws TypeError if `octets` is not a `Uint8Array`
  */
 export function uuidFromBytes(octets: Uint8Array): Uuid {
-  if (!(ArrayBuffer.isView(octets) && octets instanceof Uint8Array)) {
+  if (!isUint8Array(octets)) {
     throw new TypeError('octets must be a Uint8Array');
   }
-  if (octets.length !== 16) {
-    throw new RangeError(`expected 16 octets, found ${String(octets.length)}`);
+  const held = octetsOf(octets);
+  if (held.length !== 16) {
+    throw new RangeError(`expected 16 octets, found ${String(held.length)}`);
   }
   let text = '';
   for (let i = 0; i < 16; i++) {
     if (i === 4 || i === 6 || i === 8 || i === 10) {
       text += '-';
     }
-    const octet = octets[i] ?? 0;
+    const octet = held[i] ?? 0;
     text += DIGITS.charAt(octet >> 4) + DIGITS.charAt(octet & 0xf);
   }
   return minted(text);

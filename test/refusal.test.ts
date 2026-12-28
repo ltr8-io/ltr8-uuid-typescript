@@ -1,34 +1,47 @@
 import { describe, expect, it } from 'vitest';
-import {
-  isValidUuid,
-  parseUuid,
-  UuidConstraintError,
-  uuidParser,
-  uuidRefusal,
-  UuidSyntaxError,
-  type UuidParser,
-  type UuidRefusal,
-} from '../src/index.js';
+import { uuidFormat, type UuidFormat } from '../src/index.js';
+import { refusalOf, refusalThrown, STANDARD, type Refusal } from './support.js';
 
 /**
- * A refusal answered as data is the refusal thrown: the same reason and index, or the same
- * constraint, of a string and of octets, and nothing of a text that is read.
+ * Every read of a format refuses a text exactly where `read` does, and `read` refuses it for the
+ * same reason at the same index, or the same constraint, of a string and of its octets, whole and
+ * as a range of a larger text, its index into the whole text.
  */
 
-/** What a raising read threw, as the data a refusal function answers, or `undefined` if it read. */
-function thrownBy(read: () => unknown): UuidRefusal | undefined {
-  try {
-    read();
-  } catch (e) {
-    if (e instanceof UuidSyntaxError) {
-      return { reason: e.reason, index: e.index };
-    }
-    if (e instanceof UuidConstraintError) {
-      return { constraint: e.constraint };
-    }
-    throw e;
-  }
-  return undefined;
+/** What each read answered of `text`, as `read`'s refusal, or the text and the halves read. */
+function everyRead(format: UuidFormat, text: string | Uint8Array): readonly unknown[] {
+  const read = refusalOf(format, text);
+  const quiet = format.tryRead(text);
+  return [
+    read,
+    quiet === undefined ? undefined : 'read',
+    format.isValid(text),
+    refusalThrown(() => format.readString(text)),
+    format.tryReadString(text) === undefined ? undefined : 'read',
+    refusalThrown(() => format.readValue(text, (most, least) => [most, least])),
+    format.tryReadValue(text, (most, least) => [most, least]) === undefined ? undefined : 'read',
+  ];
+}
+
+/** What each read answers where `read` refuses with `refused`, or reads. */
+function agreed(refused: Refusal | undefined): readonly unknown[] {
+  return refused === undefined
+    ? [undefined, 'read', true, undefined, 'read', undefined, 'read']
+    : [refused, undefined, false, refused, undefined, refused, undefined];
+}
+
+/** `text` inside a larger one, two units or two octets before it and three after. */
+function within(text: string | Uint8Array): readonly [string | Uint8Array, number, number] {
+  return typeof text === 'string'
+    ? [`xy${text}0-0`, 2, 2 + text.length]
+    : [Uint8Array.from([0x78, 0x79, ...text, 0x30, 0x2d, 0x30]), 2, 2 + text.length];
+}
+
+/** The refusal of a range: the same, its index moved by where the range starts. */
+function moved(refused: Refusal | undefined, by: number): Refusal | undefined {
+  return refused === undefined || !('index' in refused)
+    ? refused
+    : { reason: refused.reason, index: refused.index + by };
 }
 
 /** A generator of 32-bit numbers from a fixed seed, so that a failure repeats. */
@@ -150,16 +163,20 @@ const NIL = '00000000-0000-0000-0000-000000000000';
 const V4 = '919108f7-52d1-4320-9bac-f847db4148a8';
 const V7 = '017f22e2-79b0-7cc3-98c4-dc0c0c07398f';
 
-describe('uuidRefusal', () => {
-  it('answers what parseUuid throws, and nothing where it reads, of a string and of octets', () => {
+describe('the reads of the format of no option', () => {
+  it('agree with read, of a string and of octets, whole and as a range', () => {
     let refused = 0;
     let read = 0;
     for (const text of texts(1, 20000)) {
       for (const given of [text, octetsOf(text)]) {
         const named = `${typeof given === 'string' ? 'string' : 'octets'} ${shown(text)}`;
-        const answered = uuidRefusal(given);
-        expect(answered, named).toEqual(thrownBy(() => parseUuid(given)));
-        expect(answered === undefined, named).toBe(isValidUuid(given));
+        const answered = refusalOf(STANDARD, given);
+        expect(everyRead(STANDARD, given), named).toEqual(agreed(answered));
+        const [larger, from, to] = within(given);
+        expect(refusalOf(STANDARD, larger, from, to), `${named} within`).toEqual(
+          moved(answered, from),
+        );
+        expect(STANDARD.isValid(larger, from, to), `${named} within`).toBe(answered === undefined);
         if (answered === undefined) {
           read++;
         } else {
@@ -172,13 +189,13 @@ describe('uuidRefusal', () => {
     expect(read).toBeGreaterThan(5000);
   });
 
-  it('states an index with every reason, that of the length among them', () => {
+  it('state an index with every reason, that of the length among them', () => {
     const answers = [
-      uuidRefusal(''),
-      uuidRefusal(V4.slice(0, 35)),
-      uuidRefusal(`${V4}0`),
-      uuidRefusal(V4.replace('-', '0')),
-      uuidRefusal(`${V4.slice(0, 35)}g`),
+      refusalOf(STANDARD, ''),
+      refusalOf(STANDARD, V4.slice(0, 35)),
+      refusalOf(STANDARD, `${V4}0`),
+      refusalOf(STANDARD, V4.replace('-', '0')),
+      refusalOf(STANDARD, `${V4.slice(0, 35)}g`),
     ];
     expect(answers).toEqual([
       { reason: 'LENGTH', index: 0 },
@@ -187,67 +204,54 @@ describe('uuidRefusal', () => {
       { reason: 'SEPARATOR', index: 8 },
       { reason: 'DIGIT', index: 35 },
     ]);
-    for (const answer of answers) {
-      expect(answer !== undefined && 'index' in answer).toBe(true);
-    }
   });
 
-  it('counts what it was given: units of a string, octets of an array', () => {
+  it('count what they were given: units of a string, octets of an array', () => {
     // Every character before a refusal is ASCII, so the two count alike up to it: a character
     // of two units and four octets is refused where it stands, and is past the length after.
     const first = `\u{1d7d8}${V4.slice(2)}`;
-    expect(uuidRefusal(first)).toEqual({ reason: 'DIGIT', index: 0 });
-    expect(uuidRefusal(octetsOf(first))).toEqual({ reason: 'DIGIT', index: 0 });
+    expect(refusalOf(STANDARD, first)).toEqual({ reason: 'DIGIT', index: 0 });
+    expect(refusalOf(STANDARD, octetsOf(first))).toEqual({ reason: 'DIGIT', index: 0 });
     const longer = `${V4}\u{1d7d8}`;
-    expect(uuidRefusal(longer)).toEqual({ reason: 'LENGTH', index: 36 });
-    expect(uuidRefusal(octetsOf(longer))).toEqual({ reason: 'LENGTH', index: 36 });
+    expect(refusalOf(STANDARD, longer)).toEqual({ reason: 'LENGTH', index: 36 });
+    expect(refusalOf(STANDARD, octetsOf(longer))).toEqual({ reason: 'LENGTH', index: 36 });
     // A view is read as its own text, and the index is into the view.
     const within = octetsOf(`xy${V4.slice(0, 20)}z${V4.slice(21)}0-0`).subarray(2, 38);
-    expect(uuidRefusal(within)).toEqual({ reason: 'DIGIT', index: 20 });
-  });
-
-  it('answers frozen data', () => {
-    for (const text of ['', V4.slice(1), V4.replace('-', ':'), `${V4}-`]) {
-      expect(Object.isFrozen(uuidRefusal(text)), text).toBe(true);
-      expect(Object.isFrozen(uuidRefusal(octetsOf(text))), text).toBe(true);
-    }
-  });
-
-  it('throws a TypeError for what is no text, as parseUuid does', () => {
-    const given: readonly unknown[] = [42, null, undefined, {}, [0x30], new Uint16Array(36)];
-    for (const value of given) {
-      expect(() => uuidRefusal(value as string)).toThrow(TypeError);
-      expect(() => parseUuid(value as string)).toThrow(TypeError);
-    }
+    expect(refusalOf(STANDARD, within)).toEqual({ reason: 'DIGIT', index: 20 });
+    // A range of the larger array is read as the range, and the index is into the array.
+    const larger = octetsOf(`xy${V4.slice(0, 20)}z${V4.slice(21)}0-0`);
+    expect(refusalOf(STANDARD, larger, 2, 38)).toEqual({ reason: 'DIGIT', index: 22 });
   });
 });
 
-describe("a parser's refusal", () => {
-  const PARSERS: readonly (readonly [string, UuidParser])[] = [
-    ['no option', uuidParser()],
-    ['variants: [IETF]', uuidParser({ variants: ['IETF'] })],
+describe('the reads of a format with options', () => {
+  const FORMATS: readonly (readonly [string, UuidFormat])[] = [
+    ['no option', uuidFormat()],
+    ['variants: [IETF]', uuidFormat({ variants: ['IETF'] })],
     [
       'variants: [NCS_COMPATIBLE, RESERVED_FUTURE]',
-      uuidParser({ variants: ['NCS_COMPATIBLE', 'RESERVED_FUTURE'] }),
+      uuidFormat({ variants: ['NCS_COMPATIBLE', 'RESERVED_FUTURE'] }),
     ],
-    ['versions: [4]', uuidParser({ versions: [4] })],
-    ['versions: [1, 6, 7]', uuidParser({ versions: [1, 6, 7] })],
+    ['versions: [4]', uuidFormat({ versions: [4] })],
+    ['versions: [1, 6, 7]', uuidFormat({ versions: [1, 6, 7] })],
     [
       'variants: [IETF, MICROSOFT_COMPATIBLE], versions: [0, 15]',
-      uuidParser({ variants: ['IETF', 'MICROSOFT_COMPATIBLE'], versions: [0, 15] }),
+      uuidFormat({ variants: ['IETF', 'MICROSOFT_COMPATIBLE'], versions: [0, 15] }),
     ],
   ];
 
-  it('answers what parse throws, and nothing where it reads, of a string and of octets', () => {
+  it('agree with read, of a string and of octets, whole and as a range', () => {
     const constraints = new Set<string>();
     for (const text of texts(2, 2500)) {
       for (const given of [text, octetsOf(text)]) {
-        for (const [options, parser] of PARSERS) {
+        for (const [options, format] of FORMATS) {
           const named = `${options}: ${typeof given === 'string' ? 'string' : 'octets'} ${shown(text)}`;
-          const answered = parser.refusal(given);
-          expect(answered, named).toEqual(thrownBy(() => parser.parse(given)));
-          expect(answered === undefined, named).toBe(parser.isValid(given));
-          expect(answered === undefined, named).toBe(parser.tryParse(given) !== undefined);
+          const answered = refusalOf(format, given);
+          expect(everyRead(format, given), named).toEqual(agreed(answered));
+          const [larger, from, to] = within(given);
+          expect(refusalOf(format, larger, from, to), `${named} within`).toEqual(
+            moved(answered, from),
+          );
           if (answered !== undefined && 'constraint' in answered) {
             constraints.add(answered.constraint);
           }
@@ -257,44 +261,46 @@ describe("a parser's refusal", () => {
     expect([...constraints].sort()).toEqual(['VARIANTS', 'VERSIONS']);
   });
 
-  it('answers as uuidRefusal does where no option is set', () => {
-    const any = uuidParser();
+  it('read as the format of no option where no option is set', () => {
+    const any = uuidFormat();
     for (const text of texts(3, 2000)) {
-      expect(any.refusal(text), shown(text)).toEqual(uuidRefusal(text));
+      expect(refusalOf(any, text), shown(text)).toEqual(refusalOf(STANDARD, text));
     }
   });
 
-  it('names the option alone where the text is a UUID', () => {
+  it('name the option alone where the text is a UUID', () => {
     const upper = V4.toUpperCase();
-    const byVersion = uuidParser({ versions: [7] }).refusal(upper);
+    const byVersion = refusalOf(uuidFormat({ versions: [7] }), upper);
     expect(byVersion).toEqual({ constraint: 'VERSIONS' });
-    expect(Object.isFrozen(byVersion)).toBe(true);
-    expect(uuidParser({ versions: [7] }).refusal(octetsOf(upper))).toEqual(byVersion);
+    expect(refusalOf(uuidFormat({ versions: [7] }), octetsOf(upper))).toEqual(byVersion);
     // The variant is judged first, and `versions` refuses a UUID that has no version.
-    expect(uuidParser({ variants: ['IETF'], versions: [7] }).refusal(NIL)).toEqual({
+    expect(refusalOf(uuidFormat({ variants: ['IETF'], versions: [7] }), NIL)).toEqual({
       constraint: 'VARIANTS',
     });
-    expect(uuidParser({ versions: [7] }).refusal(NIL)).toEqual({ constraint: 'VERSIONS' });
-    expect(uuidParser({ versions: [7] }).refusal(V7)).toBeUndefined();
+    expect(refusalOf(uuidFormat({ versions: [7] }), NIL)).toEqual({ constraint: 'VERSIONS' });
+    expect(refusalOf(uuidFormat({ versions: [7] }), V7)).toBeUndefined();
   });
 
-  it('refuses a text that is no UUID as such, whatever the options', () => {
-    const refused = uuidParser({ versions: [7] }).refusal(V4.replace('-', '0'));
-    expect(refused).toEqual({ reason: 'SEPARATOR', index: 8 });
-    expect(Object.isFrozen(refused)).toBe(true);
+  it('refuse a text that is no UUID as such, whatever the options', () => {
+    expect(refusalOf(uuidFormat({ versions: [7] }), V4.replace('-', '0'))).toEqual({
+      reason: 'SEPARATOR',
+      index: 8,
+    });
   });
 
-  it('is called alone', () => {
-    const { refusal } = uuidParser({ versions: [7] });
-    expect(refusal(V4)).toEqual({ constraint: 'VERSIONS' });
-  });
-
-  it('throws a TypeError for what is no text, as parse does', () => {
-    const parser = uuidParser({ versions: [7] });
-    const given: readonly unknown[] = [42, null, undefined, {}];
+  it('throw a TypeError for what is no text, from read, and answer none from the quiet reads', () => {
+    const format = uuidFormat({ versions: [7] });
+    const given: readonly unknown[] = [42, null, undefined, {}, [0x30], new Uint16Array(36)];
     for (const value of given) {
-      expect(() => parser.refusal(value as string)).toThrow(TypeError);
-      expect(() => parser.parse(value as string)).toThrow(TypeError);
+      expect(() => format.read(value as string)).toThrow(TypeError);
+      expect(() => format.readString(value as string)).toThrow(TypeError);
+      expect(() => format.readValue(value as string, () => 0)).toThrow(TypeError);
+      expect([
+        format.tryRead(value as string),
+        format.tryReadString(value as string),
+        format.tryReadValue(value as string, () => 0),
+        format.isValid(value as string),
+      ]).toEqual([undefined, undefined, undefined, false]);
     }
   });
 });

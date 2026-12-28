@@ -199,18 +199,31 @@ Each is easy to break silently; the test that holds it is named.
 - **The variant RFC 9562 defines is named `IETF`, and only a UUID of it has a version**
   (`field.test.ts`).
 - **`versions` refuses every other variant, whether or not `variants` is set, and `variants` is judged
-  first** (`parser.test.ts`).
+  first** (`options.test.ts`).
 - **An empty list, a version outside 0 to 15, and `versions` with variants that lack `IETF` make no
-  parser** (`option-violation.test.ts`).
+  format** (`option-violation.test.ts`).
+- **The reads of a format agree**: each reads a text exactly where `read` does, and refuses it for
+  the same reason at the same index, of a string, of octets and of a range (`refusal.test.ts`).
+- **What a format writes, its read gives back as the same UUID, and what its read refuses it
+  refuses to write, for the same constraint**; a write is lower case under every option
+  (`format.test.ts`, `options.test.ts`).
+- **A caller's refusal is handed the very text, its range, the format and why**, and is never
+  called by a quiet read or a check; each option and each refusal method is read once, where the
+  format is made (`format.test.ts`).
 - **The octets are the caller's**: none given is kept, and each handed out is new
   (`conversion.test.ts`).
 - **A time is exact to its version's field, and its milliseconds round towards the past**
   (`timestamp.test.ts`).
 - **No UUID is made**: nothing here reads a clock, draws at random or hashes (`surface.test.ts`).
-- **A refusal as data is the one the error carries**, of the functions and of a parser alike
-  (`refusal.test.ts`).
-- **Every refusal of a parse is a `UuidParserError`**, a union of the kinds with no class of its
-  own, and `isUuidParserError` is true of each kind and of nothing else (`parser-error.test.ts`).
+- **A check never throws for the value it is given**, but what the caller's own code throws, and
+  holds no `try`: ESLint refuses a `try` in `src/` (`format.test.ts`, `eslint.config.js`).
+- **A `Uint8Array` is judged by the host's brand alone**, the `%TypedArray%` getter of
+  `Symbol.toStringTag`, with no `instanceof` and no `ArrayBuffer.isView`, and its octets are read
+  through the host's `%TypedArray%` getters, not a subclass's `buffer`, `byteOffset`, `length`,
+  `subarray`, species or iterator (`format.test.ts`, `conversion.test.ts`).
+- **Every refusal the library's own refusals throw is a `UuidParserError`**, a union of the kinds
+  with no class of its own, and `isUuidParserError` is true of each kind and of nothing else
+  (`parser-error.test.ts`).
   No refusal of this library is a limit, as the hub's README lists none (`test/hub/uuid.test.ts`).
 - **A refusal holds nothing of the input**, and is safe to log: its message states the reason,
   the index and a length, or the option that refused, and no message, field or cause holds a

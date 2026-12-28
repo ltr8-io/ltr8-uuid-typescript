@@ -14,13 +14,12 @@ describe('the surface of the library', () => {
         'compareUuids',
         'uuidFromBytes',
         'uuidToBytes',
-        // The value from its text, and a parser of some variants or versions.
-        'isValidUuid',
-        'parseUuid',
-        'tryParseUuid',
+        // The format: a UUID read from its text and written back, under options.
+        'STANDARD_UUID_FORMAT',
+        'UUID_READ_REFUSAL',
+        'UUID_WRITE_REFUSAL',
+        'uuidFormat',
         'uuidOptionViolations',
-        'uuidParser',
-        'uuidRefusal',
         // What the bits mean.
         'uuidEpochMilliseconds',
         'uuidTimestamp',
@@ -62,25 +61,40 @@ describe('no UUID is made', () => {
   it('and no function reads a clock, draws at random or hashes', () => {
     const V1 = 'c232ab00-9414-11ec-b3c8-9f6bdeced846';
     const V7 = '017f22e2-79b0-7cc3-98c4-dc0c0c07398f';
-    const parser = library.uuidParser({ variants: ['IETF'], versions: [1, 7] });
+    const format = library.uuidFormat({ variants: ['IETF'], versions: [1, 7] });
+    const [most, least] = [0x017f22e279b07cc3n, 0x98c4dc0c0c07398fn];
     // Each by its name in the module, so that a function the library gains is asked here too.
     const asked: Readonly<Record<string, () => unknown>> = {
       compareUuids: () => library.compareUuids(library.NIL_UUID, library.MAX_UUID),
       uuidFromBytes: () => library.uuidFromBytes(new Uint8Array(16)),
       uuidToBytes: () => library.uuidToBytes(library.MAX_UUID),
-      isValidUuid: () => library.isValidUuid(V7),
-      parseUuid: () => library.parseUuid(V7),
-      tryParseUuid: () => library.tryParseUuid(V7),
       uuidOptionViolations: () => library.uuidOptionViolations({ versions: [99] }),
-      uuidParser: () => [
-        library.uuidParser({ versions: [1] }),
-        parser.parse(V1),
-        parser.tryParse(V7),
-        parser.isValid(V7),
-        parser.refusal(library.NIL_UUID),
-        parser.violation(library.NIL_UUID),
+      uuidFormat: () => [
+        library.uuidFormat({ versions: [1] }).options,
+        format.read(V1),
+        format.tryRead(V7),
+        format.readValue(V7, (high, low) => [high, low]),
+        format.tryReadValue(V7, (high, low) => [high, low]),
+        format.readString(V7.toUpperCase()),
+        format.tryReadString(V7),
+        format.isValid(V7),
+        format.write(uuid(V7)),
+        format.writeParts(most, least),
+        format.writeString(V7),
+        format.isWritable(library.NIL_UUID),
+        format.isWritableParts(most, least),
+        format.isWritableString(V7),
+        thrownBy(() => format.read(library.NIL_UUID)),
+        thrownBy(() => format.write(library.NIL_UUID)),
       ],
-      uuidRefusal: () => library.uuidRefusal('x'),
+      STANDARD_UUID_FORMAT: () => [
+        library.STANDARD_UUID_FORMAT.read(V7),
+        library.STANDARD_UUID_FORMAT.writeParts(most, least),
+      ],
+      UUID_READ_REFUSAL: () =>
+        library.UUID_READ_REFUSAL.syntax('x', 0, 1, format, 'LENGTH', 1).message,
+      UUID_WRITE_REFUSAL: () =>
+        library.UUID_WRITE_REFUSAL.constraint(V7, format, 'VERSIONS', 'IETF', 7).message,
       uuidEpochMilliseconds: () =>
         [V1, V7].map((text) => library.uuidEpochMilliseconds(uuid(text))),
       uuidTimestamp: () => [V1, V7].map((text) => library.uuidTimestamp(uuid(text))),
@@ -92,7 +106,8 @@ describe('no UUID is made', () => {
       isUuidParserError: () =>
         library.isUuidParserError(new library.UuidConstraintError('VARIANTS')),
     };
-    const functions = Object.entries(library).filter(([, value]) => typeof value === 'function');
+    // A format and a refusal are objects of functions, and are asked too.
+    const functions = Object.entries(library).filter(([, value]) => typeof value !== 'string');
     expect(Object.keys(asked).sort()).toEqual(functions.map(([name]) => name).sort());
 
     const before = Object.values(asked)
@@ -106,7 +121,15 @@ describe('no UUID is made', () => {
 });
 
 function uuid(text: string): library.Uuid {
-  return library.parseUuid(text);
+  return library.STANDARD_UUID_FORMAT.read(text);
+}
+
+function thrownBy(run: () => unknown): unknown {
+  try {
+    return run();
+  } catch (e) {
+    return e;
+  }
 }
 
 /** An answer as text, so that one is compared with another made apart from it. */
