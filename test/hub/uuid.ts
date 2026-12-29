@@ -460,7 +460,7 @@ export function uuidAdapter(): Adapter {
     formats: { uuid: UUID },
     counts: COUNTS,
     // The commit of the hub these figures are of, which scripts/fetch-references.sh fetches.
-    pin: '0312434b0b457065537b7e35dd4746d9bb98bfb6',
+    pin: '082eaf0a1f6ff9b094e655bbb8e7e2378ce690b1',
     // A refusal's class name, the name of its reason or constraint, and its index.
     refusalFields: { name: 'name', reason: 'name', constraint: 'name', index: 'figure' },
   };
