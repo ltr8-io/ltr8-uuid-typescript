@@ -8,7 +8,7 @@ It is the TypeScript port of the ltr8-uuid project, one library in several langu
 is [ltr8-io/ltr8-uuid](https://github.com/ltr8-io/ltr8-uuid). The documentation of the ltr8
 libraries is published at https://ltr8.io.
 
-The current release is 1.0.0, on npm:
+The current release is 1.1.0, on npm:
 
 ```sh
 npm install @ltr8/uuid
