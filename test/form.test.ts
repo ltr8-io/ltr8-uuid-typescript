@@ -264,7 +264,7 @@ describe('each form', () => {
     ]);
   });
 
-  it('refuses for the length at the end of a shorter text and at its length of a longer one', () => {
+  it('refuses for the length at the end of a shorter text and at its length of a longer', () => {
     for (const form of FORMS) {
       const format = formatOf(form);
       const text = spelling(form, V4);
@@ -441,5 +441,41 @@ describe('the library refusal, under each form', () => {
       'expected 32 characters, found 1',
     );
     expect(new UuidSyntaxError('LENGTH', 1, 'x').message).toBe('expected 36 characters, found 1');
+  });
+
+  it('of the library, handed what is no format, words the error as the hyphenated form, as on main', () => {
+    const notFormats: readonly unknown[] = [
+      undefined,
+      null,
+      {},
+      'COMPACT',
+      { options: null },
+      { options: { form: 'URN' } },
+    ];
+    for (const handed of notFormats) {
+      const format = handed as UuidFormat;
+      const name = JSON.stringify(handed);
+      expect(UUID_READ_REFUSAL.syntax('x', 0, 1, format, 'LENGTH', 1).message, name).toBe(
+        'expected 36 characters, found 1',
+      );
+      expect(UUID_WRITE_REFUSAL.syntax('x', format, 'SEPARATOR', 0).message, name).toBe(
+        'expected a hyphen at index 0',
+      );
+      expect(UUID_READ_REFUSAL.constraint('x', 0, 1, format, 'VERSIONS', 'IETF', 4), name).toEqual(
+        new UuidConstraintError('VERSIONS'),
+      );
+      expect(UUID_WRITE_REFUSAL.constraint('x', format, 'VARIANTS', 'IETF', 4), name).toEqual(
+        new UuidConstraintError('VARIANTS'),
+      );
+    }
+    const words = FORMS.map((form) => [
+      UUID_READ_REFUSAL.syntax('x', 0, 1, formatOf(form), 'LENGTH', 1).message,
+      UUID_WRITE_REFUSAL.syntax('x', formatOf(form), 'SEPARATOR', 0).message,
+    ]);
+    expect(words).toEqual([
+      ['expected 36 characters, found 1', 'expected a hyphen at index 0'],
+      ['expected 32 characters, found 1', 'expected a hyphen at index 0'],
+      ['expected 38 characters, found 1', 'expected a brace or a hyphen at index 0'],
+    ]);
   });
 });

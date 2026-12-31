@@ -289,8 +289,8 @@ function uuidFormatAdapter(form: Form): FormatAdapter {
         ...(asCaller ? { readRefusal: READ, writeRefusal: WRITE } : {}),
       }),
     standard: form.standard,
-    // Options no format is made of are a `RangeError`, of that class itself: a `UuidConstraintError`
-    // is a subclass, which no factory throws.
+    // Options no format is made of are a `RangeError`, of that class itself: a
+    // `UuidConstraintError` is a subclass, which no factory throws.
     optionsRefusal: RangeError,
     violations: {
       name: uuidOptionViolations.name,
@@ -384,7 +384,7 @@ export const UUID_COMPACT: FormatAdapter = uuidFormatAdapter({
   aroundOctets: { before: Uint8Array.of(0x61, 0x80, 0x30), after: Uint8Array.of(0x30, 0x30, 0xc3) },
 });
 
-/** The format `uuid-braced`: the 36 characters in braces, the format made with the form `BRACED`. */
+/** The format `uuid-braced`: the 36 characters in braces, made with the form `BRACED`. */
 export const UUID_BRACED: FormatAdapter = uuidFormatAdapter({
   name: 'BRACED',
   standard: { name: 'BRACED_UUID_FORMAT', format: BRACED_UUID_FORMAT },

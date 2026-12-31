@@ -391,7 +391,7 @@ export const UUID_READ_REFUSAL: UuidReadRefusal = Object.freeze({
     format: UuidFormat,
     reason: UuidSyntaxReason,
     index: number,
-  ) => new UuidSyntaxError(reason, index, part(text, from, to), format.options.form),
+  ) => new UuidSyntaxError(reason, index, part(text, from, to), formHanded(format)),
   constraint: (
     _text: string | Uint8Array,
     _from: number,
@@ -407,7 +407,7 @@ export const UUID_READ_REFUSAL: UuidReadRefusal = Object.freeze({
  */
 export const UUID_WRITE_REFUSAL: UuidWriteRefusal = Object.freeze({
   syntax: (text: string, format: UuidFormat, reason: UuidSyntaxReason, index: number) =>
-    new UuidSyntaxError(reason, index, text, format.options.form),
+    new UuidSyntaxError(reason, index, text, formHanded(format)),
   constraint: (_text: string, _format: UuidFormat, constraint: UuidConstraint) =>
     new UuidConstraintError(constraint),
 });
@@ -1034,6 +1034,21 @@ function settledForm(form: unknown): UuidForm {
     throw new TypeError('form must be HYPHENATED, COMPACT or BRACED');
   }
   return form as UuidForm;
+}
+
+/**
+ * The form of what the library's refusals are handed as the format, for the words of the error
+ * alone: `HYPHENATED` where it holds no form, as of a caller's refusal built on them that hands
+ * something that is no format. It throws nothing but what the caller's own getters throw.
+ */
+function formHanded(format: unknown): UuidForm {
+  const options: unknown =
+    typeof format === 'object' && format !== null ? Reflect.get(format, 'options') : undefined;
+  const form: unknown =
+    typeof options === 'object' && options !== null ? Reflect.get(options, 'form') : undefined;
+  return typeof form === 'string' && Object.hasOwn(LAYOUTS, form)
+    ? (form as UuidForm)
+    : 'HYPHENATED';
 }
 
 /** A list given, copied and frozen: read by index over one read of its length. */

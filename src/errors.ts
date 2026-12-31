@@ -41,8 +41,8 @@ export type UuidConstraint = 'VARIANTS' | 'VERSIONS';
 /**
  * Thrown by a format's read refusal of no caller's, `UUID_READ_REFUSAL`, where the text is not a
  * UUID's in the format's form, and by its write refusal, `UUID_WRITE_REFUSAL`, where a text given
- * to `writeString` is not. {@link reason} and {@link index} say what was wrong and where, and are the
- * same in every port of this library. The message is for reading and may change. It states the
+ * to `writeString` is not. {@link reason} and {@link index} say what was wrong and where, and are
+ * the same in every port of this library. The message is for reading and may change. It states the
  * reason, the index and, where the reason is `LENGTH`, the length found, and nothing of the text:
  * no character and no octet of it, so that it is safe to log whatever the text. A caller that shows
  * the text quotes it itself, with ltr8-unicode-units' `quote`.
@@ -57,9 +57,9 @@ export class UuidSyntaxError extends SyntaxError {
    * The index, from 0, of the character refused: into the UTF-16 units of a string, as
    * `String.prototype.charCodeAt` takes it, and into the octets of an array. Where the
    * {@link reason} is `LENGTH` it is of the character after the form's last where there are more
-   * than the form's length, 36, 32 or 38, and the end of the text where there are fewer. Every character before it is ASCII, so the index is
-   * the same counted in UTF-16 units, in code points or in UTF-8 octets. Every reason states
-   * one.
+   * than the form's length, 36, 32 or 38, and the end of the text where there are fewer. Every
+   * character before it is ASCII, so the index is the same counted in UTF-16 units, in code points
+   * or in UTF-8 octets. Every reason states one.
    */
   readonly index: number;
 
