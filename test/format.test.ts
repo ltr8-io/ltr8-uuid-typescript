@@ -84,10 +84,10 @@ function withDigits(variant: string, version: string): string {
 }
 
 describe('the format of no option', () => {
-  it('is frozen, and holds no option', () => {
+  it('is frozen, and holds the form HYPHENATED and no other option', () => {
     expect(Object.isFrozen(STANDARD)).toBe(true);
     expect(Object.isFrozen(STANDARD.options)).toBe(true);
-    expect(STANDARD.options).toStrictEqual({});
+    expect(STANDARD.options).toStrictEqual({ form: 'HYPHENATED' });
   });
 
   it('reads every UUID, of each variant and version', () => {
@@ -665,6 +665,9 @@ describe('the options and the refusals are read once', () => {
       ['versions', [[4], [99]]],
       ['versions', [[99], [4]]],
       ['versions', [[4], []]],
+      ['form', ['COMPACT', 'BRACED']],
+      ['form', ['BRACED', 'NONE']],
+      ['form', ['NONE', 'COMPACT']],
     ];
     for (const [name, values] of turns) {
       const built = answerOf(() => uuidFormat(turning({}, name, values)));
@@ -687,7 +690,11 @@ describe('the options and the refusals are read once', () => {
       [4],
       [99],
     ]);
-    expect(uuidFormat(both).options).toStrictEqual({ variants: ['IETF'], versions: [4] });
+    expect(uuidFormat(both).options).toStrictEqual({
+      form: 'HYPHENATED',
+      variants: ['IETF'],
+      versions: [4],
+    });
   });
 
   it('a list is read by index over one read of its length, and its iterator is not called', () => {

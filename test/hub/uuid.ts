@@ -2,6 +2,8 @@ import { Buffer } from 'node:buffer';
 import { createContext, runInContext } from 'node:vm';
 
 import {
+  BRACED_UUID_FORMAT,
+  COMPACT_UUID_FORMAT,
   STANDARD_UUID_FORMAT,
   UuidConstraintError,
   uuidEpochMilliseconds,
@@ -15,6 +17,7 @@ import {
   uuidVariant,
   uuidVersion,
   type Uuid,
+  type UuidForm,
   type UuidFormatOptions,
   type UuidReadRefusal,
   type UuidVariant,
@@ -40,11 +43,12 @@ import {
 } from './suite.js';
 
 /**
- * ltr8-uuid's adapter for the shared reader of `suite.ts`: what the hub's README lists of its one
- * format, `uuid`; how this port makes the format from a case's options, with its own refusals and
- * with the reader's caller refusals; and what each of its reads and writes answers as a case states
- * it. Beside the format, each accepted case asks the conversion from the 16 octets, and gathers
- * the UUIDs read, whose order the test holds over the suite.
+ * ltr8-uuid's adapter for the shared reader of `suite.ts`: what the hub's README lists of its three
+ * formats, `uuid`, `uuid-compact` and `uuid-braced`, each a form of the port's one format type; how
+ * this port makes the format of each from a case's options, with its own refusals and with the
+ * reader's caller refusals; and what each of its reads and writes answers as a case states it.
+ * Beside the format, each accepted case asks the conversion from the 16 octets, and gathers the
+ * UUIDs read, whose order the test holds over the suite.
  */
 
 type Fields = Readonly<Record<string, Json>>;
@@ -127,13 +131,16 @@ function listOf(options: Options, name: string): readonly Json[] | undefined {
 }
 
 /**
- * A case's options as the library's. A name that is no variant, and a version that is no whole
- * number from 0 to 15, are passed as they are: they are the library's to refuse.
+ * A case's options as the library's, in `form`: a case of `uuid` is asked of the format made with
+ * no form, the README's reading of it, and each other format of the form it names. A name that is
+ * no variant, and a version that is no whole number from 0 to 15, are passed as they are: they are
+ * the library's to refuse.
  */
-function optionsOf(options: Options = {}): UuidFormatOptions {
+function optionsOf(form: UuidForm, options: Options = {}): UuidFormatOptions {
   const variants = listOf(options, 'variants');
   const versions = listOf(options, 'versions');
   return {
+    ...(form === 'HYPHENATED' ? {} : { form }),
     ...(variants === undefined ? {} : { variants: variants as readonly UuidVariant[] }),
     ...(versions === undefined ? {} : { versions: versions as readonly number[] }),
   };
@@ -200,7 +207,7 @@ const OTHER_REALM = runInContext('Uint8Array', createContext()) as typeof Uint8A
  * that the reader asks itself: each is a `Uint8Array` by the host's brand, which the library takes.
  * It refuses with a `TypeError` what is none: a `DataView`, another typed array, an `ArrayBuffer`.
  */
-const OCTET_FORMS: FormatAdapter['octetForms'] = [
+const OCTET_FORMS: NonNullable<FormatAdapter['octetForms']> = [
   { name: 'a Buffer', make: (octets) => Buffer.from(octets) },
   {
     name: 'a view of a SharedArrayBuffer',
@@ -216,15 +223,34 @@ const OCTET_FORMS: FormatAdapter['octetForms'] = [
 /** Every UUID an accepted case reads, for the order, which no single case states. */
 export const ACCEPTED: Uuid[] = [];
 
-/** The conversion from the 16 octets an accepted case states, which makes the UUID written. */
-function conversion(c: HubCase): readonly string[] {
+/**
+ * The text of a UUID's 36 characters in `form`, as the README's table of formats spells it: the
+ * same, without the hyphens, or inside braces. It is the adapter's own, and asks the library
+ * nothing.
+ */
+export function spelling(form: UuidForm, uuid: string): string {
+  switch (form) {
+    case 'HYPHENATED':
+      return uuid;
+    case 'COMPACT':
+      return uuid.replaceAll('-', '');
+    case 'BRACED':
+      return `{${uuid}}`;
+  }
+}
+
+/**
+ * The conversion from the 16 octets an accepted case states, which makes the UUID whose text in
+ * the case's form is the text written.
+ */
+function conversion(form: UuidForm, c: HubCase): readonly string[] {
   if (c.accepted === undefined || c.written === undefined) return [];
   const made = outcomeOf(() => recorded(uuidFromBytes, octetsOfFields(c.accepted ?? {})));
   if (!('value' in made)) return [`${uuidFromBytes.name} threw of the octets accepted`];
   ACCEPTED.push(made.value);
-  return made.value === c.written
+  return spelling(form, made.value) === c.written
     ? []
-    : [`${uuidFromBytes.name} made ${made.value}, expected ${c.written}`];
+    : [`${uuidFromBytes.name} made ${made.value}, expected the UUID written ${c.written}`];
 }
 
 /**
@@ -238,195 +264,238 @@ function asksValue(c: HubCase): boolean {
   return c.refused.constraint !== undefined && c.refused.options !== true;
 }
 
-export const UUID: FormatAdapter = {
-  listing: {
-    options: ['variants', 'versions'],
-    reasons: { DIGIT: true, SEPARATOR: true, LENGTH: true },
-    constraints: ['variants', 'versions'],
-    writes: true,
-    writesValue: true,
-  },
-  factory: uuidFormat.name,
-  make: (options, asCaller) =>
-    recorded(uuidFormat, {
-      ...optionsOf(options),
-      ...(asCaller ? { readRefusal: READ, writeRefusal: WRITE } : {}),
-    }),
+/** Of each form, what its adapter is made of beside the form. */
+interface Form {
+  readonly name: UuidForm;
+  readonly standard: { readonly name: string; readonly format: object };
+  readonly reasons: FormatAdapter['listing']['reasons'];
+  readonly around: FormatAdapter['around'];
+  readonly aroundOctets: NonNullable<FormatAdapter['aroundOctets']>;
+}
+
+function uuidFormatAdapter(form: Form): FormatAdapter {
+  return {
+    listing: {
+      options: ['variants', 'versions'],
+      reasons: form.reasons,
+      constraints: ['variants', 'versions'],
+      writes: true,
+      writesValue: true,
+    },
+    factory: uuidFormat.name,
+    make: (options, asCaller) =>
+      recorded(uuidFormat, {
+        ...optionsOf(form.name, options),
+        ...(asCaller ? { readRefusal: READ, writeRefusal: WRITE } : {}),
+      }),
+    standard: form.standard,
+    // Options no format is made of are a `RangeError`, of that class itself: a `UuidConstraintError`
+    // is a subclass, which no factory throws.
+    optionsRefusal: RangeError,
+    violations: {
+      name: uuidOptionViolations.name,
+      refuses: (options) =>
+        recorded(uuidOptionViolations, optionsOf(form.name, options)).length > 0,
+    },
+    reads: [
+      { name: 'read', kind: 'raising' },
+      { name: 'tryRead', kind: 'quiet' },
+      { name: 'isValid', kind: 'whether' },
+      {
+        name: 'readValue',
+        kind: 'raising',
+        extra: [HALVES],
+        answer: (answer) => answer as Json,
+        expected: (accepted) => {
+          const [most, least] = halvesOf(octetsOfFields(accepted));
+          return [String(most), String(least)];
+        },
+      },
+      {
+        name: 'tryReadValue',
+        kind: 'quiet',
+        extra: [HALVES],
+        answer: (answer) => answer as Json,
+        expected: (accepted) => {
+          const [most, least] = halvesOf(octetsOfFields(accepted));
+          return [String(most), String(least)];
+        },
+      },
+      {
+        name: 'readString',
+        kind: 'raising',
+        answer: (answer) => answer as Json,
+        expected: (_accepted, given) => given,
+      },
+      {
+        name: 'tryReadString',
+        kind: 'quiet',
+        answer: (answer) => answer as Json,
+        expected: (_accepted, given) => given,
+      },
+    ],
+    writes: [
+      { name: 'write', check: 'isWritable', args: (_fields, held) => [held] },
+      {
+        name: 'writeParts',
+        check: 'isWritableParts',
+        args: (fields) => halvesOf(octetsOfFields(fields)),
+      },
+    ],
+    writeText: { name: 'writeString', check: 'isWritableString' },
+    refusal: refusalOf,
+    value: (fields) => uuidFromBytes(octetsOfFields(fields)),
+    valueFields: (held) => fieldsOfUuid(held as Uuid),
+    around: form.around,
+    octetForms: OCTET_FORMS,
+    aroundOctets: form.aroundOctets,
+    unasked: { options: 'the options the format was made with, which every read is held to' },
+    more: (c) => conversion(form.name, c),
+    moreRequired: (c) => [
+      ...(asksValue(c) ? VALUE_FUNCTIONS : []),
+      ...(c.accepted !== undefined && c.written !== undefined ? [uuidFromBytes.name] : []),
+    ],
+  };
+}
+
+/*
+ * Characters about a text such as would continue the form, one beyond U+FFFF before it: a range is
+ * read from among them. Octets about a range of octets are no UTF-8: a lone continuation octet
+ * before, and a lead octet with nothing after it after, so that a read of all it is given is
+ * refused.
+ */
+
+/** The format `uuid`: RFC 9562's 36 characters, the format made with no form. */
+export const UUID: FormatAdapter = uuidFormatAdapter({
+  name: 'HYPHENATED',
   standard: { name: 'STANDARD_UUID_FORMAT', format: STANDARD_UUID_FORMAT },
-  // Options no format is made of are a `RangeError`, of that class itself: a `UuidConstraintError`
-  // is a subclass, which no factory throws.
-  optionsRefusal: RangeError,
-  violations: {
-    name: uuidOptionViolations.name,
-    refuses: (options) => recorded(uuidOptionViolations, optionsOf(options)).length > 0,
-  },
-  reads: [
-    { name: 'read', kind: 'raising' },
-    { name: 'tryRead', kind: 'quiet' },
-    { name: 'isValid', kind: 'whether' },
-    {
-      name: 'readValue',
-      kind: 'raising',
-      extra: [HALVES],
-      answer: (answer) => answer as Json,
-      expected: (accepted) => {
-        const [most, least] = halvesOf(octetsOfFields(accepted));
-        return [String(most), String(least)];
-      },
-    },
-    {
-      name: 'tryReadValue',
-      kind: 'quiet',
-      extra: [HALVES],
-      answer: (answer) => answer as Json,
-      expected: (accepted) => {
-        const [most, least] = halvesOf(octetsOfFields(accepted));
-        return [String(most), String(least)];
-      },
-    },
-    {
-      name: 'readString',
-      kind: 'raising',
-      answer: (answer) => answer as Json,
-      expected: (_accepted, given) => given,
-    },
-    {
-      name: 'tryReadString',
-      kind: 'quiet',
-      answer: (answer) => answer as Json,
-      expected: (_accepted, given) => given,
-    },
-  ],
-  writes: [
-    { name: 'write', check: 'isWritable', args: (_fields, held) => [held] },
-    {
-      name: 'writeParts',
-      check: 'isWritableParts',
-      args: (fields) => halvesOf(octetsOfFields(fields)),
-    },
-  ],
-  writeText: { name: 'writeString', check: 'isWritableString' },
-  refusal: refusalOf,
-  value: (fields) => uuidFromBytes(octetsOfFields(fields)),
-  valueFields: (held) => fieldsOfUuid(held as Uuid),
-  // Characters about a text such as would continue the form, one beyond U+FFFF before it: a range
-  // is read from among them.
+  reasons: { DIGIT: true, SEPARATOR: true, LENGTH: true },
   around: { before: 'a\u{1F600}-', after: '0-0' },
-  octetForms: OCTET_FORMS,
-  // Octets about a range of octets that are no UTF-8: a lone continuation octet before, and a
-  // lead octet with nothing after it after, so that a read of all it is given is refused.
   aroundOctets: { before: Uint8Array.of(0x61, 0x80, 0x2d), after: Uint8Array.of(0x30, 0x2d, 0xc3) },
-  unasked: { options: 'the options the format was made with, which every read is held to' },
-  more: conversion,
-  moreRequired: (c) => [
-    ...(asksValue(c) ? VALUE_FUNCTIONS : []),
-    ...(c.accepted !== undefined && c.written !== undefined ? [uuidFromBytes.name] : []),
-  ],
-};
+});
+
+/** The format `uuid-compact`: the 32 digits, the format made with the form `COMPACT`. */
+export const UUID_COMPACT: FormatAdapter = uuidFormatAdapter({
+  name: 'COMPACT',
+  standard: { name: 'COMPACT_UUID_FORMAT', format: COMPACT_UUID_FORMAT },
+  // Every place of the form holds a digit, so it is never refused for the separator.
+  reasons: { DIGIT: true, LENGTH: true },
+  around: { before: 'a\u{1F600}0', after: '00' },
+  aroundOctets: { before: Uint8Array.of(0x61, 0x80, 0x30), after: Uint8Array.of(0x30, 0x30, 0xc3) },
+});
+
+/** The format `uuid-braced`: the 36 characters in braces, the format made with the form `BRACED`. */
+export const UUID_BRACED: FormatAdapter = uuidFormatAdapter({
+  name: 'BRACED',
+  standard: { name: 'BRACED_UUID_FORMAT', format: BRACED_UUID_FORMAT },
+  reasons: { DIGIT: true, SEPARATOR: true, LENGTH: true },
+  around: { before: 'a\u{1F600}{', after: '}0' },
+  aroundOctets: { before: Uint8Array.of(0x61, 0x80, 0x7b), after: Uint8Array.of(0x7d, 0x30, 0xc3) },
+});
 
 /**
  * How many times over the suite at the pin the reader asks each entry point, as the tally names
  * it, every format a case is asked of counted. It changes with the pin.
  */
 const ASKED: Readonly<Record<string, number>> = {
-  'isValid(UTF-8)': 4722,
-  'isValid(a Buffer)': 5211,
-  'isValid(a Uint8Array of another realm)': 5211,
-  'isValid(a range of UTF-8)': 4722,
-  'isValid(a range of a string)': 4728,
-  'isValid(a range of octets)': 489,
-  'isValid(a view of UTF-8)': 4722,
-  'isValid(a view of a SharedArrayBuffer)': 5211,
-  'isValid(a view of octets)': 489,
-  'isValid(octets)': 489,
-  'isValid(string)': 4728,
-  isWritable: 2429,
-  'isWritable again': 140,
-  isWritableParts: 2429,
-  'isWritableParts again': 140,
-  isWritableString: 4728,
-  'read again': 70,
-  'read back': 688,
-  'read(UTF-8)': 4722,
-  'read(a Buffer)': 5211,
-  'read(a Uint8Array of another realm)': 5211,
-  'read(a range of UTF-8)': 4722,
-  'read(a range of a string)': 4728,
-  'read(a range of octets)': 489,
-  'read(a view of UTF-8)': 4722,
-  'read(a view of a SharedArrayBuffer)': 5211,
-  'read(a view of octets)': 489,
-  'read(octets)': 489,
-  'read(string)': 4728,
-  'readString(UTF-8)': 4722,
-  'readString(a Buffer)': 5211,
-  'readString(a Uint8Array of another realm)': 5211,
-  'readString(a range of UTF-8)': 4722,
-  'readString(a range of a string)': 4728,
-  'readString(a range of octets)': 489,
-  'readString(a view of UTF-8)': 4722,
-  'readString(a view of a SharedArrayBuffer)': 5211,
-  'readString(a view of octets)': 489,
-  'readString(octets)': 489,
-  'readString(string)': 4728,
-  'readValue(UTF-8)': 4722,
-  'readValue(a Buffer)': 5211,
-  'readValue(a Uint8Array of another realm)': 5211,
-  'readValue(a range of UTF-8)': 4722,
-  'readValue(a range of a string)': 4728,
-  'readValue(a range of octets)': 489,
-  'readValue(a view of UTF-8)': 4722,
-  'readValue(a view of a SharedArrayBuffer)': 5211,
-  'readValue(a view of octets)': 489,
-  'readValue(octets)': 489,
-  'readValue(string)': 4728,
-  'tryRead(UTF-8)': 4722,
-  'tryRead(a Buffer)': 5211,
-  'tryRead(a Uint8Array of another realm)': 5211,
-  'tryRead(a range of UTF-8)': 4722,
-  'tryRead(a range of a string)': 4728,
-  'tryRead(a range of octets)': 489,
-  'tryRead(a view of UTF-8)': 4722,
-  'tryRead(a view of a SharedArrayBuffer)': 5211,
-  'tryRead(a view of octets)': 489,
-  'tryRead(octets)': 489,
-  'tryRead(string)': 4728,
-  'tryReadString(UTF-8)': 4722,
-  'tryReadString(a Buffer)': 5211,
-  'tryReadString(a Uint8Array of another realm)': 5211,
-  'tryReadString(a range of UTF-8)': 4722,
-  'tryReadString(a range of a string)': 4728,
-  'tryReadString(a range of octets)': 489,
-  'tryReadString(a view of UTF-8)': 4722,
-  'tryReadString(a view of a SharedArrayBuffer)': 5211,
-  'tryReadString(a view of octets)': 489,
-  'tryReadString(octets)': 489,
-  'tryReadString(string)': 4728,
-  'tryReadValue(UTF-8)': 4722,
-  'tryReadValue(a Buffer)': 5211,
-  'tryReadValue(a Uint8Array of another realm)': 5211,
-  'tryReadValue(a range of UTF-8)': 4722,
-  'tryReadValue(a range of a string)': 4728,
-  'tryReadValue(a range of octets)': 489,
-  'tryReadValue(a view of UTF-8)': 4722,
-  'tryReadValue(a view of a SharedArrayBuffer)': 5211,
-  'tryReadValue(a view of octets)': 489,
-  'tryReadValue(octets)': 489,
-  'tryReadValue(string)': 4728,
-  uuidEpochMilliseconds: 33910,
+  'isValid(UTF-8)': 11595,
+  'isValid(a Buffer)': 13059,
+  'isValid(a Uint8Array of another realm)': 13059,
+  'isValid(a range of UTF-8)': 11595,
+  'isValid(a range of a string)': 11619,
+  'isValid(a range of octets)': 1464,
+  'isValid(a view of UTF-8)': 11595,
+  'isValid(a view of a SharedArrayBuffer)': 13059,
+  'isValid(a view of octets)': 1464,
+  'isValid(octets)': 1464,
+  'isValid(string)': 11619,
+  isWritable: 5637,
+  'isWritable again': 420,
+  isWritableParts: 5637,
+  'isWritableParts again': 420,
+  isWritableString: 11619,
+  'read again': 210,
+  'read back': 1514,
+  'read(UTF-8)': 11595,
+  'read(a Buffer)': 13059,
+  'read(a Uint8Array of another realm)': 13059,
+  'read(a range of UTF-8)': 11595,
+  'read(a range of a string)': 11619,
+  'read(a range of octets)': 1464,
+  'read(a view of UTF-8)': 11595,
+  'read(a view of a SharedArrayBuffer)': 13059,
+  'read(a view of octets)': 1464,
+  'read(octets)': 1464,
+  'read(string)': 11619,
+  'readString(UTF-8)': 11595,
+  'readString(a Buffer)': 13059,
+  'readString(a Uint8Array of another realm)': 13059,
+  'readString(a range of UTF-8)': 11595,
+  'readString(a range of a string)': 11619,
+  'readString(a range of octets)': 1464,
+  'readString(a view of UTF-8)': 11595,
+  'readString(a view of a SharedArrayBuffer)': 13059,
+  'readString(a view of octets)': 1464,
+  'readString(octets)': 1464,
+  'readString(string)': 11619,
+  'readValue(UTF-8)': 11595,
+  'readValue(a Buffer)': 13059,
+  'readValue(a Uint8Array of another realm)': 13059,
+  'readValue(a range of UTF-8)': 11595,
+  'readValue(a range of a string)': 11619,
+  'readValue(a range of octets)': 1464,
+  'readValue(a view of UTF-8)': 11595,
+  'readValue(a view of a SharedArrayBuffer)': 13059,
+  'readValue(a view of octets)': 1464,
+  'readValue(octets)': 1464,
+  'readValue(string)': 11619,
+  'tryRead(UTF-8)': 11595,
+  'tryRead(a Buffer)': 13059,
+  'tryRead(a Uint8Array of another realm)': 13059,
+  'tryRead(a range of UTF-8)': 11595,
+  'tryRead(a range of a string)': 11619,
+  'tryRead(a range of octets)': 1464,
+  'tryRead(a view of UTF-8)': 11595,
+  'tryRead(a view of a SharedArrayBuffer)': 13059,
+  'tryRead(a view of octets)': 1464,
+  'tryRead(octets)': 1464,
+  'tryRead(string)': 11619,
+  'tryReadString(UTF-8)': 11595,
+  'tryReadString(a Buffer)': 13059,
+  'tryReadString(a Uint8Array of another realm)': 13059,
+  'tryReadString(a range of UTF-8)': 11595,
+  'tryReadString(a range of a string)': 11619,
+  'tryReadString(a range of octets)': 1464,
+  'tryReadString(a view of UTF-8)': 11595,
+  'tryReadString(a view of a SharedArrayBuffer)': 13059,
+  'tryReadString(a view of octets)': 1464,
+  'tryReadString(octets)': 1464,
+  'tryReadString(string)': 11619,
+  'tryReadValue(UTF-8)': 11595,
+  'tryReadValue(a Buffer)': 13059,
+  'tryReadValue(a Uint8Array of another realm)': 13059,
+  'tryReadValue(a range of UTF-8)': 11595,
+  'tryReadValue(a range of a string)': 11619,
+  'tryReadValue(a range of octets)': 1464,
+  'tryReadValue(a view of UTF-8)': 11595,
+  'tryReadValue(a view of a SharedArrayBuffer)': 13059,
+  'tryReadValue(a view of octets)': 1464,
+  'tryReadValue(octets)': 1464,
+  'tryReadValue(string)': 11619,
+  uuidEpochMilliseconds: 74230,
   uuidFormat: 24,
-  uuidFromBytes: 688,
-  uuidOptionViolations: 1790,
-  uuidTimestamp: 33910,
-  uuidTimestampField: 33910,
-  uuidToBytes: 33910,
-  uuidVariant: 33910,
-  uuidVersion: 33910,
-  write: 2429,
-  'write again': 140,
-  writeParts: 2429,
-  'writeParts again': 140,
-  writeString: 4728,
+  uuidFromBytes: 1514,
+  uuidOptionViolations: 4490,
+  uuidTimestamp: 74230,
+  uuidTimestampField: 74230,
+  uuidToBytes: 74230,
+  uuidVariant: 74230,
+  uuidVersion: 74230,
+  write: 5637,
+  'write again': 420,
+  writeParts: 5637,
+  'writeParts again': 420,
+  writeString: 11619,
 };
 
 const REFUSAL_CLASS = "a class of the library's refusals, which the adapter maps by class";
@@ -450,17 +519,17 @@ const EXPORTS: PackageExports = {
 };
 
 /** What the suite comes to at the pinned commit. It changes with the pin. */
-export const COUNTS: Counts = { run: 1974, skipped: {}, asked: ASKED };
+export const COUNTS: Counts = { run: 5042, skipped: {}, asked: ASKED };
 
 /** The adapter of ltr8-uuid. */
 export function uuidAdapter(): Adapter {
   return {
     hub: 'ltr8-uuid',
     exports: EXPORTS,
-    formats: { uuid: UUID },
+    formats: { uuid: UUID, 'uuid-compact': UUID_COMPACT, 'uuid-braced': UUID_BRACED },
     counts: COUNTS,
     // The commit of the hub these figures are of, which scripts/fetch-references.sh fetches.
-    pin: '082eaf0a1f6ff9b094e655bbb8e7e2378ce690b1',
+    pin: 'b053b6bc44cfb864ca74edacff0602cee35a10b2',
     // A refusal's class name, the name of its reason or constraint, and its index.
     refusalFields: { name: 'name', reason: 'name', constraint: 'name', index: 'figure' },
   };

@@ -56,10 +56,11 @@ one of version 4.
 
 ## The format
 
-A `UuidFormat` reads a UUID and writes it, under one set of options. It is frozen and holds no
-state, and each of its functions may be taken from it and called apart: `const read = format.read`
-is the read bound to the format. `STANDARD_UUID_FORMAT` is the format of no option, and
-`uuidFormat` makes another:
+A `UuidFormat` reads a UUID and writes it, in one form and under one set of options. It is frozen
+and holds no state, and each of its functions may be taken from it and called apart:
+`const read = format.read` is the read bound to the format. `STANDARD_UUID_FORMAT` is the format of
+no option, `COMPACT_UUID_FORMAT` and `BRACED_UUID_FORMAT` are those of the other two forms and of no
+other option, and `uuidFormat` makes another:
 
 ```ts
 import { uuidFormat } from '@ltr8/uuid';
@@ -67,24 +68,54 @@ import { uuidFormat } from '@ltr8/uuid';
 const random = uuidFormat({ versions: [4] });
 random.isValid('f81d4fae-7dec-41d0-a765-00a0c91e6bf6'); // true
 random.isWritable(id); // false: version 7
-random.options; // { versions: [4] }
+random.options; // { form: 'HYPHENATED', versions: [4] }
 uuidFormat({ ...random.options }); // a format that reads and writes as it does
 ```
 
 | Option         | What it holds                                        | Where unset          |
 | -------------- | ---------------------------------------------------- | -------------------- |
+| `form`         | the text read and written: one of three forms        | `HYPHENATED`         |
 | `variants`     | the variants admitted                                | every variant        |
 | `versions`     | the versions admitted, each 0 to 15, of `IETF` alone | every version        |
 | `readRefusal`  | what a refused read throws (A caller's refusal)      | the library's errors |
 | `writeRefusal` | what a refused write throws                          | the library's errors |
 
-`format.options` holds each list as it was given, but a version of `-0` as `0`, frozen, and is
-absent where it was not given, since an unset list admits everything. An empty list, a version
-outside 0 to 15, and `versions` with `variants` that lack `IETF` admit no UUID, and are refused
-where the format is made, with a `RangeError`; an option of the wrong type with a `TypeError`.
-`uuidOptionViolations` answers every such fault as data. Each option is read once, where the
-format is made, and a list by index over one read of its length, so a change to it after changes
-nothing. No option changes what a write spells: a format writes RFC 9562's form in lower case.
+`format.options` holds the form, `HYPHENATED` where none was given, and each list as it was given,
+but a version of `-0` as `0`, frozen, and absent where it was not given, since an unset list admits
+everything. An empty list, a version outside 0 to 15, and `versions` with `variants` that lack
+`IETF` admit no UUID, and are refused where the format is made, with a `RangeError`; an option of
+the wrong type, and a `form` that is none of the three, with a `TypeError`. `uuidOptionViolations`
+answers every such fault as data, and throws the same `TypeError`. Each option is read once, where
+the format is made, and a list by index over one read of its length, so a change to it after
+changes nothing.
+
+### The form
+
+A form is the text a format reads and writes: one UUID, written in three ways.
+
+| `form`       | The text                                                                 | Length |
+| ------------ | ------------------------------------------------------------------------ | -----: |
+| `HYPHENATED` | RFC 9562's: groups of 8, 4, 4, 4 and 12 digits, separated by hyphens     |     36 |
+| `COMPACT`    | the same 32 digits, with no hyphen                                       |     32 |
+| `BRACED`     | the 36 characters inside `{` and `}`, MS-DTYP's curly braced GUID string |     38 |
+
+```ts
+import { BRACED_UUID_FORMAT, COMPACT_UUID_FORMAT } from '@ltr8/uuid';
+
+const compact = COMPACT_UUID_FORMAT.read('019B0E2A7C0070008000000000000000');
+const braced = BRACED_UUID_FORMAT.read('{019b0e2a-7c00-7000-8000-000000000000}');
+compact === id && braced === id; // true: the value is the same Uuid, whatever the form
+COMPACT_UUID_FORMAT.write(id); // '019b0e2a7c0070008000000000000000'
+BRACED_UUID_FORMAT.write(id); // '{019b0e2a-7c00-7000-8000-000000000000}'
+uuidFormat({ form: 'BRACED', versions: [7] }).options.form; // 'BRACED'
+```
+
+A format reads its own form alone and writes its own form alone, so a braced format refuses a text
+with no braces, and the compact one a text with hyphens. Every form reads a digit in either case and
+writes lower case, and no form reads a `urn:uuid:` prefix. The form is of the text alone: a `Uuid`
+is RFC 9562's 36 characters in lower case whatever the form it was read in, its 16 octets are the
+same, and the variants and the versions are judged of it once the text is of the form. A caller
+with a text of an unknown form picks the format by the text's length.
 
 Each read takes a `string`, or a `Uint8Array` of the text's octets, and reads `from` to `to` of it,
 the whole where they are not given. An index is into the text given, from its start and not from
@@ -105,7 +136,7 @@ buffer, and a view out of its buffer's bounds, hold no octets, as a view of leng
 
 | Read                                       | Answers                                              |
 | ------------------------------------------ | ---------------------------------------------------- |
-| `read(text, from?, to?)`                   | the UUID, the text in lower case                     |
+| `read(text, from?, to?)`                   | the UUID: its 36 characters in lower case            |
 | `readValue(text, value, from?, to?)`       | what the caller's `value` makes of the two halves    |
 | `readString(text, from?, to?)`             | the text as it was given, judged as `read` judges it |
 | `tryRead`, `tryReadValue`, `tryReadString` | the same, or `undefined` where the read would refuse |
@@ -127,7 +158,7 @@ UUID.writeParts(115701791059898368n, 9223372036854775808n); // '019b0e2a-7c00-70
 
 | Write                                               | Answers                                    |
 | --------------------------------------------------- | ------------------------------------------ |
-| `write(uuid)`                                       | the UUID's text, in lower case             |
+| `write(uuid)`                                       | the UUID's text in the form, in lower case |
 | `writeParts(most, least)`                           | the text of the UUID of the two halves     |
 | `writeString(text)`                                 | `text` itself, where `readString` reads it |
 | `isWritable`, `isWritableParts`, `isWritableString` | whether the write would answer             |
@@ -143,8 +174,8 @@ number, and is a `RangeError`, as a range out of the text is.
 
 A write answers a `string`, which the caller appends where it will; a refused write throws and
 answers nothing. What a format writes, its read gives back as the same UUID, and what its read
-refuses it refuses to write, for the same constraint. Every 128 bits have a text, so a write is
-refused only for an option. `readString` and `writeString` go both ways under every option.
+refuses it refuses to write, for the same constraint. Every 128 bits have a text in every form, so a
+write is refused only for an option. `readString` and `writeString` go both ways under every option.
 
 A caller with no `Uint8Array` to write into has the host's: `new
 TextEncoder().encodeInto(format.write(uuid), destination)` writes the text's octets.
@@ -164,7 +195,8 @@ A read's are handed the very text the read was given, the same string or the sam
 and its range. A write's are handed the same, but for the range: `syntax(text, format, reason,
 index)` of `writeString` alone, with the caller's string, and `constraint(text, format,
 constraint, variant, version)` of every write, with the caller's string of `writeString`, and the
-text the write would have answered of a `Uuid` or of its halves. `variant` is the UUID's, as
+text the write would have answered of a `Uuid` or of its halves, in the format's form and in lower
+case. Each is handed the format, whose `options.form` says the form. `variant` is the UUID's, as
 `uuidVariant` answers it, and `version` the four version bits as written, 0 to 15, handed whatever
 the variant, and a version only where the variant is `IETF`.
 
@@ -186,17 +218,23 @@ const format = uuidFormat({
 
 ## What it refuses
 
-The text is RFC 9562 §4's: 32 hexadecimal digits of either case in groups of 8, 4, 4, 4 and 12 with
-a hyphen between. No brace, no `urn:uuid:` and no text without its hyphens is read.
+The text is the format's form: of `HYPHENATED` RFC 9562 §4's, 32 hexadecimal digits of either case
+in groups of 8, 4, 4, 4 and 12 with a hyphen between; of `COMPACT` the 32 digits alone; of `BRACED`
+the 36 characters inside braces. No text of another form and no `urn:uuid:` is read.
 
 A text refused is a `UuidSyntaxError`, a `SyntaxError`, with a `reason` and an `index`, which counts
-UTF-16 units of a string and octets of a `Uint8Array`:
+UTF-16 units of a string and octets of a `Uint8Array`. Each character is judged from the first,
+before the length:
 
-| `reason`    | What is wrong                                               | `index`                                    |
-| ----------- | ----------------------------------------------------------- | ------------------------------------------ |
-| `DIGIT`     | a character that is no hexadecimal digit, where one belongs | that character                             |
-| `SEPARATOR` | a character other than a hyphen, where one belongs          | that character                             |
-| `LENGTH`    | the form is kept so far as it goes, and is not 36 long      | where the text ends, or the 37th character |
+| `reason`    | What is wrong                                                                                  | `index`                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `DIGIT`     | a character that is no hexadecimal digit where one belongs, a hyphen or a brace among them     | that character                                              |
+| `SEPARATOR` | a character other than the form's own where no digit belongs: a hyphen, or a brace of `BRACED` | that character                                              |
+| `LENGTH`    | the form is kept so far as it goes, and is not of its length: 36, 32 or 38                     | where the text ends, or the character after the form's last |
+
+So under `BRACED` a text with no brace is refused for `SEPARATOR` at 0, one whose closing brace is
+missing for `LENGTH` at 37, and a 13th digit in the last group for `SEPARATOR` at 37. Every place of
+`COMPACT` takes a digit, so it is never refused for `SEPARATOR`: a hyphen is `DIGIT` at 8.
 
 A minor version may add a reason; a caller that matches every reason keeps a default case.
 

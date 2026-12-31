@@ -46,8 +46,9 @@ What it gains:
 
 What changed:
 
-- `options` holds each list as given, and is absent where it was not given: 1.0.0's parser
-  answered an empty list for an option unset. A version of `-0` is held as `0`.
+- `options` holds the form, `HYPHENATED` where none was given, and each list as given, absent
+  where it was not given: 1.0.0's parser answered an empty list for an option unset. A version of
+  `-0` is held as `0`.
 - A message of an option no format can be made with says "format" where it said "parser".
 - What is a `Uint8Array` is judged by the host's brand alone, the getter of
   `%TypedArray%.prototype[Symbol.toStringTag]`, by every read and by `uuidFromBytes`, and octets
@@ -73,6 +74,27 @@ What changed:
 
 `Uuid`, `NIL_UUID`, `MAX_UUID`, the functions of the value, the reasons, the constraints, the
 errors and `isUuidParserError` are unchanged.
+
+The form of a UUID's text, for ltr8-io/ltr8-uuid#62. It is an addition: a format made with no
+`form` reads, writes and refuses every text as before.
+
+- The option `form` of `uuidFormat`, a `UuidForm`: `HYPHENATED`, RFC 9562's 36 characters, where
+  it is not given; `COMPACT`, the 32 digits with no hyphen; or `BRACED`, the 36 characters inside
+  `{` and `}`. `format.options.form` answers it. A `form` that is none of the three is a
+  `TypeError` of `uuidFormat` and of `uuidOptionViolations`, as a variant that is none is.
+- `COMPACT_UUID_FORMAT` and `BRACED_UUID_FORMAT`, the formats of those forms and of no other
+  option, beside `STANDARD_UUID_FORMAT`.
+- A format reads its own form alone and writes its own form alone, in lower case, by every read
+  and write: of a string and of octets, whole and a range, its values, its quiet reads, its checks,
+  and its writes of a `Uuid`, of the two halves and of a text. The `Uuid` read is the same 36
+  characters in lower case whatever the form, so one read under `COMPACT` is `===` to the same
+  UUID read under `HYPHENATED`.
+- `SEPARATOR` is widened, with no new reason: a character other than the form's own in a place that
+  holds no digit, a brace of `BRACED` among them. `COMPACT` never refuses for it. `LENGTH` is
+  refused at the end of a shorter text and at 36, 32 or 38 of a longer one, and its message states
+  the form's length. A `UuidSyntaxError` takes the form as a fourth argument of its constructor,
+  for its message alone, `HYPHENATED` where it is not given.
+- A caller's write refusal of a value is handed the text of the format's form, in lower case.
 
 ## 1.0.0 - 2026-12-17
 

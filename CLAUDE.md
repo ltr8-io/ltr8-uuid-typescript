@@ -64,7 +64,8 @@ library, so that another TypeScript port whose hub is at version 3 copies it unc
 tests `test/hub/suite.test.ts` and `test/hub/engine.test.ts`; its header says what a library's
 adapter gives. `test/hub/engine.test.ts` proves, by a small made-up library, each part of the
 contract this library's suite does not reach, each by a wrong answer it fails.
-`test/hub/uuid.ts` is this library's adapter: its format, its entry points, its refusals, the
+`test/hub/uuid.ts` is this library's adapter: its three formats, `uuid`, `uuid-compact` and
+`uuid-braced`, each the one format type made with a form, its entry points, its refusals, the
 caller's refusals each read and write is asked through as well, the members of a UUID read and the
 conversion from the 16 octets, the package's exports set aside by name each with why, and the
 figures a run comes to (`COUNTS`) at the commit it states (`pin`). It makes the format and judges
@@ -234,8 +235,11 @@ Each is easy to break silently; the test that holds it is named.
 - **The reads of a format agree**: each reads a text exactly where `read` does, and refuses it for
   the same reason at the same index, of a string, of octets and of a range (`refusal.test.ts`).
 - **What a format writes, its read gives back as the same UUID, and what its read refuses it
-  refuses to write, for the same constraint**; a write is lower case under every option
-  (`format.test.ts`, `options.test.ts`).
+  refuses to write, for the same constraint**; a write is of the format's form, in lower case,
+  under every option (`format.test.ts`, `options.test.ts`, `form.test.ts`).
+- **A form is of the text alone**: a format reads its own form and no other, the `Uuid` read is
+  the same 36 characters whatever the form, and the format of no option is the form `HYPHENATED`
+  (`form.test.ts`).
 - **A caller's refusal is handed the very text, its range, the format and why**, and is never
   called by a quiet read or a check; each option and each refusal method is read once, where the
   format is made (`format.test.ts`).

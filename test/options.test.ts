@@ -226,7 +226,7 @@ describe('uuidFormat', () => {
     );
   });
 
-  it('the options are answered as given, an unset one absent', () => {
+  it('the options are answered as given, the form HYPHENATED and an unset list absent', () => {
     const options = [
       TIME_BASED.options,
       OF_THE_RFC.options,
@@ -234,19 +234,20 @@ describe('uuidFormat', () => {
       uuidFormat({ versions: [7, 1, 7] }).options,
       uuidFormat({ variants: ['IETF'], versions: [-0, 4] }).options,
     ];
+    const form = 'HYPHENATED';
     expect(options).toStrictEqual([
-      { versions: [1, 6, 7] },
-      { variants: ['IETF'] },
-      {},
-      { versions: [7, 1, 7] },
-      { variants: ['IETF'], versions: [0, 4] },
+      { form, versions: [1, 6, 7] },
+      { form, variants: ['IETF'] },
+      { form },
+      { form, versions: [7, 1, 7] },
+      { form, variants: ['IETF'], versions: [0, 4] },
     ]);
     expect(options.map((held) => Object.keys(held))).toEqual([
-      ['versions'],
-      ['variants'],
-      [],
-      ['versions'],
-      ['variants', 'versions'],
+      ['form', 'versions'],
+      ['form', 'variants'],
+      ['form'],
+      ['form', 'versions'],
+      ['form', 'variants', 'versions'],
     ]);
     expect(Object.is(options[4]?.versions?.[0], 0)).toBe(true);
   });
@@ -280,7 +281,7 @@ describe('uuidFormat', () => {
     versions.push(7);
     variants.pop();
     expect([parser.options, parser.isValid(V7), parser.isValid(V4)]).toEqual([
-      { variants: ['IETF'], versions: [4] },
+      { form: 'HYPHENATED', variants: ['IETF'], versions: [4] },
       false,
       true,
     ]);
@@ -353,6 +354,16 @@ describe('uuidFormat', () => {
     ['a null version', { versions: [4, null] }, 'versions must hold only numbers'],
     // A hole reads as `undefined`, which is no number.
     ['a version left out', { versions: new Array<number>(1) }, 'versions must hold only numbers'],
+    ['a form unknown', { form: 'URN' }, 'form must be HYPHENATED, COMPACT or BRACED'],
+    ['a form in lower case', { form: 'compact' }, 'form must be HYPHENATED, COMPACT or BRACED'],
+    ['a form of the prototype', { form: 'toString' }, 'form must be HYPHENATED, COMPACT or BRACED'],
+    ['a null form', { form: null }, 'form must be HYPHENATED, COMPACT or BRACED'],
+    ['a form that is a number', { form: 0 }, 'form must be HYPHENATED, COMPACT or BRACED'],
+    [
+      'a form that is a String object',
+      { form: new String('COMPACT') },
+      'form must be HYPHENATED, COMPACT or BRACED',
+    ],
   ])('%s are refused with a TypeError', (_name, options, message) => {
     expect(refusalOf(() => uuidFormat(options as UuidFormatOptions))).toEqual(
       new TypeError(message),
@@ -360,8 +371,12 @@ describe('uuidFormat', () => {
   });
 
   it('an option explicitly undefined is the option unset', () => {
-    const options = { variants: undefined, versions: undefined } as unknown as UuidFormatOptions;
-    expect(uuidFormat(options).options).toStrictEqual({});
+    const options = {
+      form: undefined,
+      variants: undefined,
+      versions: undefined,
+    } as unknown as UuidFormatOptions;
+    expect(uuidFormat(options).options).toStrictEqual({ form: 'HYPHENATED' });
   });
 
   it('a refusal carries the constraint, and nothing of the UUID', () => {
