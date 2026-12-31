@@ -73,8 +73,7 @@ What changed:
 `Uuid`, `NIL_UUID`, `MAX_UUID`, the functions of the value, the reasons, the constraints, the
 errors and `isUuidParserError` are unchanged.
 
-The form of a UUID's text, for ltr8-io/ltr8-uuid#62. It is an addition: a format made with no
-`form` reads, writes and refuses every text as before.
+The form of a UUID's text, for ltr8-io/ltr8-uuid#62.
 
 - The option `form` of `uuidFormat`, a `UuidForm`: `HYPHENATED`, RFC 9562's 36 characters, where
   it is not given; `COMPACT`, the 32 digits with no hyphen; or `BRACED`, the 36 characters inside
