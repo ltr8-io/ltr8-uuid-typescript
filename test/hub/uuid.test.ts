@@ -38,9 +38,12 @@ const OPENED = 'directory' in SUITE ? openHub(uuidAdapter(), SUITE.directory) : 
 const HUB: Hub | undefined = OPENED === undefined || 'faults' in OPENED ? undefined : OPENED;
 const ALL: readonly HubCase[] = HUB?.suite.files.flatMap((file) => file.cases) ?? [];
 
-/** The first case of the suite that `fits`, which the reader passes as the library answers. */
+/**
+ * The first case of `uuid` that `fits`, which the reader passes as the library answers: a plant on
+ * the reader is shown on one format, whose adapter the other two share.
+ */
 function first(fits: (c: HubCase) => boolean): HubCase {
-  const found = ALL.find(fits);
+  const found = ALL.find((c) => c.format === 'uuid' && fits(c));
   if (found === undefined || HUB === undefined) throw new Error('the suite holds no such case');
   expect(judgeCase(HUB, found), found.id).toEqual([]);
   return found;
@@ -89,7 +92,10 @@ function indexOf(error: unknown): number {
 /** The reader with the adapter of one format changed, judging `c`. */
 function withFormat(c: HubCase, change: Partial<typeof UUID>): readonly string[] {
   if (HUB === undefined) return [];
-  const adapter = { ...HUB.adapter, formats: { uuid: { ...UUID, ...change } } };
+  const adapter = {
+    ...HUB.adapter,
+    formats: { ...HUB.adapter.formats, uuid: { ...UUID, ...change } },
+  };
   return judgeCase({ ...HUB, adapter }, c);
 }
 

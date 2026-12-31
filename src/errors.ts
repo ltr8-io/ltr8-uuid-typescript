@@ -1,15 +1,20 @@
 import { codePointLength } from '@ltr8/unicode-units';
 
+import type { UuidForm } from './format.js';
+
 /**
- * What was wrong with a text refused as a UUID:
+ * What was wrong with a text refused as a UUID in a format's form:
  *
- * - `LENGTH`: every character the text has, up to the 36th, is as the form requires, but there
- *   are fewer than 36 or more.
- * - `SEPARATOR`: a character other than a hyphen where a hyphen belongs, at index 8, 13, 18 or
- *   23. Every character before it is as the form requires.
+ * - `LENGTH`: every character the text has, up to the form's last, is as the form requires, but
+ *   there are fewer than the form's length or more: 36 of `HYPHENATED`, 32 of `COMPACT` and 38 of
+ *   `BRACED`.
+ * - `SEPARATOR`: a character other than the form's own in a place that takes no digit: other than
+ *   a hyphen at index 8, 13, 18 or 23 of `HYPHENATED`; other than `{` at 0, a hyphen at 9, 14, 19
+ *   or 24, or `}` at 37 of `BRACED`. Every place of `COMPACT` takes a digit, so it never refuses
+ *   for this. Every character before it is as the form requires.
  * - `DIGIT`: a character where a hexadecimal digit belongs that is not one of `0`-`9`, `a`-`f`
- *   or `A`-`F`. A hyphen out of place, and a digit of any other script, are refused as this.
- *   Every character before it is as the form requires.
+ *   or `A`-`F`. A hyphen or a brace out of place, and a digit of any other script, are refused as
+ *   this. Every character before it is as the form requires.
  *
  * A minor version may add a reason, or a kind of refusal ({@link UuidParserError}); a caller that
  * matches every reason keeps a default case.
@@ -35,9 +40,9 @@ export type UuidConstraint = 'VARIANTS' | 'VERSIONS';
 
 /**
  * Thrown by a format's read refusal of no caller's, `UUID_READ_REFUSAL`, where the text is not a
- * UUID's 36-character form, and by its write refusal, `UUID_WRITE_REFUSAL`, where a text given to
- * `writeString` is not. {@link reason} and {@link index} say what was wrong and where, and are the
- * same in every port of this library. The message is for reading and may change. It states the
+ * UUID's in the format's form, and by its write refusal, `UUID_WRITE_REFUSAL`, where a text given
+ * to `writeString` is not. {@link reason} and {@link index} say what was wrong and where, and are
+ * the same in every port of this library. The message is for reading and may change. It states the
  * reason, the index and, where the reason is `LENGTH`, the length found, and nothing of the text:
  * no character and no octet of it, so that it is safe to log whatever the text. A caller that shows
  * the text quotes it itself, with ltr8-unicode-units' `quote`.
@@ -51,19 +56,26 @@ export class UuidSyntaxError extends SyntaxError {
   /**
    * The index, from 0, of the character refused: into the UTF-16 units of a string, as
    * `String.prototype.charCodeAt` takes it, and into the octets of an array. Where the
-   * {@link reason} is `LENGTH` it is of the 37th character where there are more than 36, and the
-   * end of the text where there are fewer. Every character before it is ASCII, so the index is
-   * the same counted in UTF-16 units, in code points or in UTF-8 octets. Every reason states
-   * one.
+   * {@link reason} is `LENGTH` it is of the character after the form's last where there are more
+   * than the form's length, 36, 32 or 38, and the end of the text where there are fewer. Every
+   * character before it is ASCII, so the index is the same counted in UTF-16 units, in code points
+   * or in UTF-8 octets. Every reason states one.
    */
   readonly index: number;
 
   /**
    * @param text - the text refused, read only for its length, which the message of `LENGTH`
    *   states, and not kept
+   * @param form - the form the text was refused in, which the message names the length and the
+   *   separator of, and not kept; `HYPHENATED` where it is not given
    */
-  constructor(reason: UuidSyntaxReason, index: number, text: string | Uint8Array) {
-    super(message(reason, index, text));
+  constructor(
+    reason: UuidSyntaxReason,
+    index: number,
+    text: string | Uint8Array,
+    form: UuidForm = 'HYPHENATED',
+  ) {
+    super(message(reason, index, text, form));
     this.reason = reason;
     this.index = index;
   }
@@ -111,15 +123,25 @@ export function isUuidParserError(e: unknown): e is UuidParserError {
   return e instanceof UuidSyntaxError || e instanceof UuidConstraintError;
 }
 
-function message(reason: UuidSyntaxReason, index: number, text: string | Uint8Array): string {
+function message(
+  reason: UuidSyntaxReason,
+  index: number,
+  text: string | Uint8Array,
+  form: UuidForm,
+): string {
   switch (reason) {
     case 'SEPARATOR':
-      return `expected a hyphen at index ${String(index)}`;
+      return form === 'BRACED'
+        ? `expected a brace or a hyphen at index ${String(index)}`
+        : `expected a hyphen at index ${String(index)}`;
     case 'DIGIT':
       return `expected a hexadecimal digit at index ${String(index)}`;
-    case 'LENGTH':
+    case 'LENGTH': {
+      // A form a caller outside the type checker names wrongly is read as the default.
+      const length = form === 'COMPACT' ? 32 : form === 'BRACED' ? 38 : 36;
       return typeof text === 'string'
-        ? `expected 36 characters, found ${String(codePointLength(text))}`
-        : `expected 36 octets, found ${String(text.length)}`;
+        ? `expected ${String(length)} characters, found ${String(codePointLength(text))}`
+        : `expected ${String(length)} octets, found ${String(text.length)}`;
+    }
   }
 }

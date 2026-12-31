@@ -14,7 +14,9 @@ describe('the surface of the library', () => {
         'compareUuids',
         'uuidFromBytes',
         'uuidToBytes',
-        // The format: a UUID read from its text and written back, under options.
+        // The format: a UUID read from its text in one form and written back, under options.
+        'BRACED_UUID_FORMAT',
+        'COMPACT_UUID_FORMAT',
         'STANDARD_UUID_FORMAT',
         'UUID_READ_REFUSAL',
         'UUID_WRITE_REFUSAL',
@@ -90,6 +92,16 @@ describe('no UUID is made', () => {
       STANDARD_UUID_FORMAT: () => [
         library.STANDARD_UUID_FORMAT.read(V7),
         library.STANDARD_UUID_FORMAT.writeParts(most, least),
+      ],
+      COMPACT_UUID_FORMAT: () => [
+        library.COMPACT_UUID_FORMAT.read(V7.replaceAll('-', '')),
+        library.COMPACT_UUID_FORMAT.write(uuid(V7)),
+        library.COMPACT_UUID_FORMAT.writeParts(most, least),
+      ],
+      BRACED_UUID_FORMAT: () => [
+        library.BRACED_UUID_FORMAT.read(`{${V7}}`),
+        library.BRACED_UUID_FORMAT.write(uuid(V7)),
+        library.BRACED_UUID_FORMAT.writeParts(most, least),
       ],
       UUID_READ_REFUSAL: () =>
         library.UUID_READ_REFUSAL.syntax('x', 0, 1, format, 'LENGTH', 1).message,

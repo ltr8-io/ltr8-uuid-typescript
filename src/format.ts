@@ -9,11 +9,29 @@ import { isUint8Array, octetsOf } from './octets.js';
 import { minted, type Uuid } from './uuid.js';
 
 /**
+ * The text a format reads and writes a UUID in, of 32 hexadecimal digits in groups of 8, 4, 4, 4
+ * and 12:
+ *
+ * - `HYPHENATED`: RFC 9562's, the groups separated by single hyphens, 36 characters, as in
+ *   `f81d4fae-7dec-11d0-a765-00a0c91e6bf6`.
+ * - `COMPACT`: the 32 digits with no hyphen, as in `f81d4fae7dec11d0a76500a0c91e6bf6`.
+ * - `BRACED`: the 36 characters of `HYPHENATED` inside `{` and `}`, 38 characters, as in
+ *   `{f81d4fae-7dec-11d0-a765-00a0c91e6bf6}`: the curly braced GUID string of Microsoft's MS-DTYP,
+ *   section 2.3.4.3.
+ *
+ * One UUID, written in three ways: a text of each form of it reads to the same `Uuid`.
+ *
+ * A minor version may add a form; a caller that matches every form keeps a default case.
+ */
+export type UuidForm = 'HYPHENATED' | 'COMPACT' | 'BRACED';
+
+/**
  * The options a format is made of. Each is unset until given, and a list given is the set of what
  * it holds, in any order and any number of times: never a way of saying the option is unset. Each
  * list admits what it holds, so an empty one admits no UUID and makes no format. The lists are
  * copied when the format is made, so changing one later changes nothing.
  *
+ * - `form`: the text read and written, `HYPHENATED` where it is not given.
  * - `variants`: the variants admitted. Unset, every variant is admitted.
  * - `versions`: the versions admitted, each a whole number from 0 to 15. Unset, every version is
  *   admitted. Set, only the variant `IETF` is admitted, the only one in which a UUID has a
@@ -21,9 +39,10 @@ import { minted, type Uuid } from './uuid.js';
  * - `readRefusal`, `writeRefusal`: what a refused read and a refused write throw, the library's
  *   own errors where they are not given.
  *
- * No option changes what a write spells: a format writes RFC 9562's form in lower case.
+ * A format writes its form in lower case, whatever the other options.
  */
 export interface UuidFormatOptions {
+  readonly form?: UuidForm;
   readonly variants?: readonly UuidVariant[];
   readonly versions?: readonly number[];
   readonly readRefusal?: UuidReadRefusal;
@@ -31,11 +50,12 @@ export interface UuidFormatOptions {
 }
 
 /**
- * The options a format holds: each list as given, frozen, and absent where it was not given, since
- * an unset option admits everything. A format made again from them, with the same refusals, reads
- * and writes as the first. It holds no refusal.
+ * The options a format holds: the form, `HYPHENATED` where none was given, and each list as given,
+ * frozen, and absent where it was not given, since an unset option admits everything. A format made
+ * again from them, with the same refusals, reads and writes as the first. It holds no refusal.
  */
 export interface ResolvedUuidFormatOptions {
+  readonly form: UuidForm;
   readonly variants?: readonly UuidVariant[];
   readonly versions?: readonly number[];
 }
@@ -90,9 +110,9 @@ export type UuidValue<T> = (most: bigint, least: bigint) => T;
  */
 export interface UuidReadRefusal {
   /**
-   * The error for `from` to `to` of `text`, which is not a UUID's 36-character form, for `reason`
-   * at `index`: an index into `text`, not into the range, counting UTF-16 units of a string and
-   * octets of a `Uint8Array`.
+   * The error for `from` to `to` of `text`, which is not a UUID's text in the format's form, for
+   * `reason` at `index`: an index into `text`, not into the range, counting UTF-16 units of a
+   * string and octets of a `Uint8Array`.
    */
   syntax(
     text: string | Uint8Array,
@@ -108,8 +128,8 @@ export interface UuidReadRefusal {
    * option in judging order it breaks. The variant and the version found are handed whichever
    * option refused, so that a refusal words what it found without reading the text again:
    * `variant` the UUID's, as `uuidVariant` answers it, and `version` the four version bits as
-   * written, 0 to 15, the digit at `from + 14`, handed whatever the variant and a version only
-   * where `variant` is `IETF`.
+   * written, 0 to 15, the first digit of the third group, handed whatever the variant and a version
+   * only where `variant` is `IETF`.
    */
   constraint(
     text: string | Uint8Array,
@@ -129,7 +149,7 @@ export interface UuidReadRefusal {
  * `writeString` that is not a UUID's form or names one they refuse. Every 128 bits have a text, so
  * no value is refused for want of one. Each method is handed a text, then the format that refused,
  * then why: of `writeString` the caller's own string, and of a UUID or its halves the text the
- * write would have answered, RFC 9562's form in lower case, made only for the refusal. It answers
+ * write would have answered, the format's form in lower case. It answers
  * the error to throw. It is called only where a write refuses: never by an `isWritable…`. No
  * method has a default.
  */
@@ -144,8 +164,9 @@ export interface UuidWriteRefusal {
   /**
    * The error for a UUID the format's options refuse, given as a text, as a `Uuid` or as its
    * halves, which breaks `constraint`, the first option in judging order it breaks. `text` is all
-   * of the UUID, 36 characters. `variant` and `version` are handed as a read's refusal is handed
-   * them, of the digits at 19 and 14 of `text`.
+   * of the UUID in the format's form: 36, 32 or 38 characters. `variant` and `version` are handed
+   * as a read's refusal is handed them, of the first digits of the fourth and the third groups of
+   * `text`.
    */
   constraint(
     text: string,
@@ -157,28 +178,29 @@ export interface UuidWriteRefusal {
 }
 
 /**
- * Reads a UUID and writes it, under one set of options: from {@link uuidFormat}. It is frozen,
- * holds no state, and keeps nothing it read; each of its functions may be taken from it and called
- * apart, so that `const read = format.read` is the read bound to the format.
+ * Reads a UUID and writes it, in one form and under one set of options: from {@link uuidFormat}.
+ * It is frozen, holds no state, and keeps nothing it read; each of its functions may be taken from
+ * it and called apart, so that `const read = format.read` is the read bound to the format.
  *
  * **A read** takes a `string`, or a `Uint8Array` of the text's octets as ASCII or UTF-8, and reads
- * `from` to `to` of it, all of it where they are not given. The text is exactly 36 characters:
- * groups of 8, 4, 4, 4 and 12 hexadecimal digits separated by single hyphens. A digit is `0` to
- * `9`, `a` to `f` or `A` to `F`, and the cases may be mixed. Nothing else is accepted: no braces,
- * no `urn:uuid:` prefix, no form without hyphens, no space before or after, and no digit of
- * another script. Each character is judged from the left, before the length, and a refusal names
- * the first out of place, or the length where every character up to the 36th is as the form
- * requires. Then the UUID is judged by the options: `variants`, then `versions`. A refusal's index
- * is into the text given, from its start and not from `from`: UTF-16 units of a string, octets of
- * a `Uint8Array`. Every character before it is ASCII. Each octet is judged as it stands, so one
- * beyond ASCII is never a digit nor a hyphen. The reads of a format agree: each reads a text
- * exactly where the others do.
+ * `from` to `to` of it, all of it where they are not given. The text is exactly of the format's
+ * form ({@link UuidForm}): 36 characters of `HYPHENATED`, 32 of `COMPACT` and 38 of `BRACED`. A
+ * digit is `0` to `9`, `a` to `f` or `A` to `F`, and the cases may be mixed; each other place takes
+ * its one character, a hyphen or a brace. Nothing else is accepted: no text of another form, no
+ * `urn:uuid:` prefix, no space before or after, and no digit of another script. Each character is
+ * judged from the left, before the length, and a refusal names the first out of place, or the
+ * length where every character up to the form's last is as the form requires. Then the UUID is
+ * judged by the options: `variants`, then `versions`. A refusal's index is into the text given,
+ * from its start and not from `from`: UTF-16 units of a string, octets of a `Uint8Array`. Every
+ * character before it is ASCII. Each octet is judged as it stands, so one beyond ASCII is never a
+ * digit, a hyphen nor a brace. The reads of a format agree: each reads a text exactly where the
+ * others do.
  *
  * **A write** answers the text, a `string`, which the caller appends where it will; a write that
- * refuses throws and answers nothing. It writes RFC 9562's form in lower case under every option,
- * and what it writes, its read gives back as the same UUID. It refuses what its read would refuse
- * the text of, for the same constraint. {@link readString} and {@link writeString} go both ways,
- * the text as given.
+ * refuses throws and answers nothing. It writes the format's form in lower case under every
+ * option, and what it writes, its read gives back as the same UUID. It refuses what its read would
+ * refuse the text of, for the same constraint. {@link readString} and {@link writeString} go both
+ * ways, the text as given.
  *
  * @throws TypeError from any read, where `text` is neither a string nor a `Uint8Array`, but from a
  *   `tryRead…` and `isValid`, which answer none; from any write, where its argument is not of its
@@ -187,11 +209,12 @@ export interface UuidWriteRefusal {
  *   `0 <= from <= to <= text.length`
  */
 export interface UuidFormat {
-  /** The options the format holds. */
+  /** The options the format holds, its form among them. */
   readonly options: ResolvedUuidFormatOptions;
 
   /**
-   * The UUID `from` to `to` of `text` names, which is the text in lower case.
+   * The UUID `from` to `to` of `text` names: RFC 9562's 36 characters in lower case, whatever the
+   * form it was read in.
    *
    * @throws what the format's read refusal answers, by default a {@link UuidSyntaxError} or a
    *   {@link UuidConstraintError}
@@ -246,7 +269,7 @@ export interface UuidFormat {
   readonly isValid: (text: string | Uint8Array, from?: number, to?: number) => boolean;
 
   /**
-   * The text of `uuid`, which is `uuid` itself: RFC 9562's form in lower case.
+   * The text of `uuid` in the format's form, in lower case: of `HYPHENATED` `uuid` itself.
    *
    * @throws what the format's write refusal answers for `constraint`, by default a
    *   {@link UuidConstraintError}, where an option refuses the UUID
@@ -299,11 +322,52 @@ export interface UuidFormat {
 const LENGTH = 36;
 const HYPHEN = 0x2d;
 const VERSIONS = 16;
-/** The index in the text of the version's digit, the first of the third group. */
+/** The index in a UUID's text of the version's digit, the first of the third group. */
 const VERSION_AT = 14;
-/** The index in the text of the variant's digit, the first of the fourth group. */
+/** The index in a UUID's text of the variant's digit, the first of the fourth group. */
 const VARIANT_AT = 19;
 const HALF = 1n << 64n;
+const OPEN = 0x7b;
+const CLOSE = 0x7d;
+
+/**
+ * Where a form's text holds what: its length; `digits`, the place of each of its 32 digits in
+ * order; and `variantAt` and `versionAt`, the places of the first digits of the fourth and the
+ * third groups. `out` is a text of the form as character codes, whose digits a read or a write
+ * sets just before it makes its one string of them: no caller's code runs between the two.
+ */
+interface Layout {
+  readonly length: number;
+  readonly digits: readonly number[];
+  readonly variantAt: number;
+  readonly versionAt: number;
+  readonly out: number[];
+}
+
+function layoutOf(open: string, hyphen: string, close: string): Layout {
+  const groups = [8, 4, 4, 4, 12].map((size) => '0'.repeat(size));
+  const text = `${open}${groups.join(hyphen)}${close}`;
+  const digits: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '0') {
+      digits.push(i);
+    }
+  }
+  return {
+    length: text.length,
+    digits,
+    variantAt: digits[16] ?? 0,
+    versionAt: digits[12] ?? 0,
+    out: Array.from(text, (character) => character.charCodeAt(0)),
+  };
+}
+
+/** Each form once, with its layout: the type refuses a table that lacks one. */
+const LAYOUTS: Readonly<Record<UuidForm, Layout>> = {
+  HYPHENATED: layoutOf('', '-', ''),
+  COMPACT: layoutOf('', '', ''),
+  BRACED: layoutOf('{', '-', '}'),
+};
 
 /** Each variant once, with its bit in a format's set: the type refuses a table that lacks one. */
 const VARIANT_BITS: Readonly<Record<UuidVariant, number>> = {
@@ -324,10 +388,10 @@ export const UUID_READ_REFUSAL: UuidReadRefusal = Object.freeze({
     text: string | Uint8Array,
     from: number,
     to: number,
-    _format: UuidFormat,
+    format: UuidFormat,
     reason: UuidSyntaxReason,
     index: number,
-  ) => new UuidSyntaxError(reason, index, part(text, from, to)),
+  ) => new UuidSyntaxError(reason, index, part(text, from, to), formHanded(format)),
   constraint: (
     _text: string | Uint8Array,
     _from: number,
@@ -342,14 +406,15 @@ export const UUID_READ_REFUSAL: UuidReadRefusal = Object.freeze({
  * {@link UuidSyntaxError} or a {@link UuidConstraintError}, holding nothing of what it is handed.
  */
 export const UUID_WRITE_REFUSAL: UuidWriteRefusal = Object.freeze({
-  syntax: (text: string, _format: UuidFormat, reason: UuidSyntaxReason, index: number) =>
-    new UuidSyntaxError(reason, index, text),
+  syntax: (text: string, format: UuidFormat, reason: UuidSyntaxReason, index: number) =>
+    new UuidSyntaxError(reason, index, text, formHanded(format)),
   constraint: (_text: string, _format: UuidFormat, constraint: UuidConstraint) =>
     new UuidConstraintError(constraint),
 });
 
 /** The options as a format holds them, each read once from the caller's object. */
 interface Given {
+  readonly form: UuidForm;
   readonly variants?: readonly UuidVariant[];
   readonly versions?: readonly number[];
   readonly readRefusal: UuidReadRefusal;
@@ -364,9 +429,10 @@ interface Given {
  * format can be made with answer an empty list. The list and each violation are frozen. The
  * refusals are checked for their type alone.
  *
- * @throws TypeError if `options` is not an object, an option is not an array, `variants` holds
- *   a value that is not one of the four variants, `versions` holds a value that is not a number,
- *   or a refusal is not an object of the functions its type names
+ * @throws TypeError if `options` is not an object, `form` is not one of the three forms, a list
+ *   is not an array, `variants` holds a value that is not one of the four variants, `versions`
+ *   holds a value that is not a number, or a refusal is not an object of the functions its type
+ *   names
  */
 export function uuidOptionViolations(
   options: UuidFormatOptions = {},
@@ -375,8 +441,10 @@ export function uuidOptionViolations(
 }
 
 /**
- * Makes a format that admits only the variants and versions given. With no option set it reads
- * every UUID, as {@link STANDARD_UUID_FORMAT} does, with the library's own refusals.
+ * Makes a format of the form given that admits only the variants and versions given. With no
+ * option set it reads and writes RFC 9562's 36 characters of every UUID, as
+ * {@link STANDARD_UUID_FORMAT} does, with the library's own refusals. A form changes the text
+ * alone: the UUID read, and what the options judge of it, are the same in every form.
  *
  * A UUID is judged in the order `UuidConstraint` lists, and a refusal names the option that
  * refused it. Its variant must be one of `variants` where that is set. Then, where `versions` is
@@ -397,10 +465,13 @@ export function uuidFormat(options: UuidFormatOptions = {}): UuidFormat {
   if (first !== undefined) {
     throw new RangeError(first.message);
   }
-  const { variants, versions, readRefusal, writeRefusal } = held;
+  const { form, variants, versions, readRefusal, writeRefusal } = held;
+  const layout = LAYOUTS[form];
+  const { variantAt, versionAt } = layout;
   const variantSet = variants === undefined ? undefined : bitsOf(variants, VARIANT_BITS);
   const versionSet = versions === undefined ? undefined : versionBits(versions);
   const resolved: ResolvedUuidFormatOptions = Object.freeze({
+    form,
     ...(variants === undefined ? {} : { variants }),
     ...(versions === undefined ? {} : { versions }),
   });
@@ -422,8 +493,8 @@ export function uuidFormat(options: UuidFormatOptions = {}): UuidFormat {
 
   /** Whether `from` to `to` of a text the library holds is read: its form, then the options. */
   const admits = (text: string | Uint8Array, from: number, to: number): boolean =>
-    faultAt(text, from, to) < 0 &&
-    broken(digitAt(text, from + VARIANT_AT), digitAt(text, from + VERSION_AT)) === undefined;
+    faultAt(text, from, to, form) < 0 &&
+    broken(digitAt(text, from + variantAt), digitAt(text, from + versionAt)) === undefined;
 
   /**
    * The text of a read that throws, as the library holds it, and the start of its range; or the
@@ -436,12 +507,12 @@ export function uuidFormat(options: UuidFormatOptions = {}): UuidFormat {
   ): readonly [string | Uint8Array, number, number] => {
     const text = heldText(checkedText(given));
     const [start, end] = rangeOf(text, from, to);
-    const at = faultAt(text, start, end);
+    const at = faultAt(text, start, end, form);
     if (at >= 0) {
-      throw readRefusal.syntax(given, start, end, format, reasonAt(at, start, end), at);
+      throw readRefusal.syntax(given, start, end, format, reasonAt(at, start, end, form), at);
     }
-    const variantDigit = digitAt(text, start + VARIANT_AT);
-    const versionDigit = digitAt(text, start + VERSION_AT);
+    const variantDigit = digitAt(text, start + variantAt);
+    const versionDigit = digitAt(text, start + versionAt);
     const constraint = broken(variantDigit, versionDigit);
     if (constraint !== undefined) {
       throw readRefusal.constraint(
@@ -474,8 +545,11 @@ export function uuidFormat(options: UuidFormatOptions = {}): UuidFormat {
     return admits(text, start, end) ? [text, start, end] : undefined;
   };
 
-  /** The UUID of a text whose form is judged, which is its text in lower case. */
+  /** The UUID of a text whose form is judged, which is its text, or its digits, in lower case. */
   const uuidOf = (text: string | Uint8Array, from: number): Uuid => {
+    if (form !== 'HYPHENATED') {
+      return uuidOfDigits(text, from, layout);
+    }
     if (typeof text === 'string') {
       return minted(text.slice(from, from + LENGTH).toLowerCase());
     }
@@ -497,10 +571,10 @@ export function uuidFormat(options: UuidFormatOptions = {}): UuidFormat {
     );
   };
 
-  /** The text of a UUID judged by the options, or the refusal thrown, handed the text. */
+  /** A text of the form judged by the options, or the refusal thrown, handed the text. */
   const written = (text: string): string => {
-    const variantDigit = digitAt(text, VARIANT_AT);
-    const versionDigit = digitAt(text, VERSION_AT);
+    const variantDigit = digitAt(text, variantAt);
+    const versionDigit = digitAt(text, versionAt);
     const constraint = broken(variantDigit, versionDigit);
     if (constraint !== undefined) {
       throw writeRefusal.constraint(
@@ -554,16 +628,22 @@ export function uuidFormat(options: UuidFormatOptions = {}): UuidFormat {
     },
     isValid: (text: string | Uint8Array, from?: number, to?: number) =>
       quiet(text, from, to) !== undefined,
-    write: (uuid: Uuid) => written(checkedUuid(uuid)),
-    writeParts: (most: bigint, least: bigint) =>
-      written(spelt(checkedHalf(most, 'most'), checkedHalf(least, 'least'))),
+    write: (uuid: Uuid) => {
+      const checked = checkedUuid(uuid);
+      return written(form === 'HYPHENATED' ? checked : respelt(checked, layout));
+    },
+    writeParts: (most: bigint, least: bigint) => {
+      const high = checkedHalf(most, 'most');
+      const low = checkedHalf(least, 'least');
+      return written(form === 'HYPHENATED' ? spelt(high, low) : speltIn(high, low, layout));
+    },
     writeString: (text: string) => {
       if (typeof text !== 'string') {
         throw new TypeError('text must be a string');
       }
-      const at = faultAt(text, 0, text.length);
+      const at = faultAt(text, 0, text.length, form);
       if (at >= 0) {
-        throw writeRefusal.syntax(text, format, reasonAt(at, 0, text.length), at);
+        throw writeRefusal.syntax(text, format, reasonAt(at, 0, text.length, form), at);
       }
       return written(text);
     },
@@ -578,15 +658,31 @@ export function uuidFormat(options: UuidFormatOptions = {}): UuidFormat {
   return format;
 }
 
-/** The format of no option: it reads every UUID, and refuses with the library's own errors. */
+/**
+ * The format of no option: it reads and writes RFC 9562's 36 characters of every UUID, and refuses
+ * with the library's own errors.
+ */
 export const STANDARD_UUID_FORMAT: UuidFormat = uuidFormat();
 
+/** The format of the form `COMPACT` and of no other option: the 32 digits of every UUID. */
+export const COMPACT_UUID_FORMAT: UuidFormat = uuidFormat({ form: 'COMPACT' });
+
+/** The format of the form `BRACED` and of no other option: the 38 characters of every UUID. */
+export const BRACED_UUID_FORMAT: UuidFormat = uuidFormat({ form: 'BRACED' });
+
 /**
- * The index a refusal of `from` to `to` of `text` states, and -1 where the range is a UUID's text:
- * of the first character out of place, and, where only the length is wrong, of the 37th character
- * where there are more and the end of the range where there are fewer.
+ * The index a refusal of `from` to `to` of `text` states in `form`, and -1 where the range is a
+ * text of the form: of the first character out of place, and, where only the length is wrong, of
+ * the character after the form's last where there are more and the end of the range where there
+ * are fewer.
  */
-function faultAt(text: string | Uint8Array, from: number, to: number): number {
+function faultAt(text: string | Uint8Array, from: number, to: number, form: UuidForm): number {
+  if (form === 'COMPACT') {
+    return compactFaultAt(text, from, to);
+  }
+  if (form === 'BRACED') {
+    return bracedFaultAt(text, from, to);
+  }
   const end = from + Math.min(to - from, LENGTH);
   // Each character is judged before the length, so that the refusal names the same index in
   // every port, whose strings count a character outside ASCII in units of their own, and the
@@ -600,15 +696,60 @@ function faultAt(text: string | Uint8Array, from: number, to: number): number {
   return to - from === LENGTH ? -1 : end;
 }
 
+/** {@link faultAt} of `COMPACT`, every place of which takes a digit. */
+function compactFaultAt(text: string | Uint8Array, from: number, to: number): number {
+  const length = LAYOUTS.COMPACT.length;
+  const end = from + Math.min(to - from, length);
+  for (let i = from; i < end; i++) {
+    if (!isHexDigit(typeof text === 'string' ? text.charCodeAt(i) : (text[i] ?? 0))) {
+      return i;
+    }
+  }
+  return to - from === length ? -1 : end;
+}
+
+/** {@link faultAt} of `BRACED`, the places of `HYPHENATED` one further on, between braces. */
+function bracedFaultAt(text: string | Uint8Array, from: number, to: number): number {
+  const length = LAYOUTS.BRACED.length;
+  const end = from + Math.min(to - from, length);
+  for (let i = from; i < end; i++) {
+    const unit = typeof text === 'string' ? text.charCodeAt(i) : (text[i] ?? 0);
+    const place = i - from;
+    if (
+      place === 0
+        ? unit !== OPEN
+        : place === length - 1
+          ? unit !== CLOSE
+          : isSeparatorPlace(place - 1)
+            ? unit !== HYPHEN
+            : !isHexDigit(unit)
+    ) {
+      return i;
+    }
+  }
+  return to - from === length ? -1 : end;
+}
+
 /**
- * The reason for a refusal at `index`: a character within the first 36 is judged before the
- * length.
+ * The reason for a refusal at `index` in `form`: a character within the form's length is judged
+ * before the length, and one in a place that takes no digit is the separator's.
  */
-function reasonAt(index: number, from: number, to: number): UuidSyntaxReason {
-  if (index === from + Math.min(to - from, LENGTH)) {
+function reasonAt(index: number, from: number, to: number, form: UuidForm): UuidSyntaxReason {
+  const { length } = LAYOUTS[form];
+  if (index === from + Math.min(to - from, length)) {
     return 'LENGTH';
   }
-  return isSeparatorPlace(index - from) ? 'SEPARATOR' : 'DIGIT';
+  const place = index - from;
+  switch (form) {
+    case 'HYPHENATED':
+      return isSeparatorPlace(place) ? 'SEPARATOR' : 'DIGIT';
+    case 'COMPACT':
+      return 'DIGIT';
+    case 'BRACED':
+      return place === 0 || place === length - 1 || isSeparatorPlace(place - 1)
+        ? 'SEPARATOR'
+        : 'DIGIT';
+  }
 }
 
 function isSeparatorPlace(place: number): boolean {
@@ -650,6 +791,46 @@ function spelt(most: bigint, least: bigint): string {
     `${high.slice(0, 8)}-${high.slice(8, 12)}-${high.slice(12, 16)}-` +
     `${low.slice(0, 4)}-${low.slice(4, 16)}`
   );
+}
+
+/**
+ * The UUID of the 32 digits from `from` of a text of `layout`'s form whose form is judged: the one
+ * string the read of a form other than `HYPHENATED` makes, whose text is never the UUID's own.
+ */
+function uuidOfDigits(text: string | Uint8Array, from: number, layout: Layout): Uuid {
+  const { out, digits } = LAYOUTS.HYPHENATED;
+  for (let k = 0; k < 32; k++) {
+    const at = from + (layout.digits[k] ?? 0);
+    const unit = typeof text === 'string' ? text.charCodeAt(at) : (text[at] ?? 0);
+    // Of a digit and a letter of ASCII, the bit 0x20 is set exactly in lower case.
+    out[digits[k] ?? 0] = unit | 0x20;
+  }
+  return minted(String.fromCharCode.apply(null, out));
+}
+
+/** The text of `uuid` in `layout`'s form: the one string the write makes. */
+function respelt(uuid: Uuid, layout: Layout): string {
+  const { out, digits } = layout;
+  const from = LAYOUTS.HYPHENATED.digits;
+  for (let k = 0; k < 32; k++) {
+    out[digits[k] ?? 0] = uuid.charCodeAt(from[k] ?? 0);
+  }
+  return String.fromCharCode.apply(null, out);
+}
+
+/**
+ * The text of the halves of a UUID in `layout`'s form, in lower case: the digits of each half as
+ * {@link spelt} makes them, and then one string.
+ */
+function speltIn(most: bigint, least: bigint, layout: Layout): string {
+  const high = most.toString(16).padStart(16, '0');
+  const low = least.toString(16).padStart(16, '0');
+  const { out, digits } = layout;
+  for (let k = 0; k < 16; k++) {
+    out[digits[k] ?? 0] = high.charCodeAt(k);
+    out[digits[k + 16] ?? 0] = low.charCodeAt(k);
+  }
+  return String.fromCharCode.apply(null, out);
 }
 
 /** Whether a value given as a half is one: a caller outside the type checker may give anything. */
@@ -807,6 +988,7 @@ function given(options: UuidFormatOptions): Given {
   if (typeof object !== 'object' || object === null) {
     throw new TypeError('options must be an object');
   }
+  const form = settledForm(Reflect.get(object, 'form'));
   const variants = copied(Reflect.get(object, 'variants'), 'variants');
   if (variants !== undefined) {
     for (const variant of variants) {
@@ -824,6 +1006,7 @@ function given(options: UuidFormatOptions): Given {
     }
   }
   return {
+    form,
     ...(variants === undefined ? {} : { variants: variants as readonly UuidVariant[] }),
     // Adding 0 makes a version written -0 the 0 every other is.
     ...(versions === undefined
@@ -840,6 +1023,32 @@ function given(options: UuidFormatOptions): Given {
       'writeRefusal',
     ),
   };
+}
+
+/** The form given, `HYPHENATED` where it is not given; or a `TypeError`. */
+function settledForm(form: unknown): UuidForm {
+  if (form === undefined) {
+    return 'HYPHENATED';
+  }
+  if (typeof form !== 'string' || !Object.hasOwn(LAYOUTS, form)) {
+    throw new TypeError('form must be HYPHENATED, COMPACT or BRACED');
+  }
+  return form as UuidForm;
+}
+
+/**
+ * The form of what the library's refusals are handed as the format, for the words of the error
+ * alone: `HYPHENATED` where it holds no form, as of a caller's refusal built on them that hands
+ * something that is no format. It throws nothing but what the caller's own getters throw.
+ */
+function formHanded(format: unknown): UuidForm {
+  const options: unknown =
+    typeof format === 'object' && format !== null ? Reflect.get(format, 'options') : undefined;
+  const form: unknown =
+    typeof options === 'object' && options !== null ? Reflect.get(options, 'form') : undefined;
+  return typeof form === 'string' && Object.hasOwn(LAYOUTS, form)
+    ? (form as UuidForm)
+    : 'HYPHENATED';
 }
 
 /** A list given, copied and frozen: read by index over one read of its length. */

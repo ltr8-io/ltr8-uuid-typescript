@@ -71,7 +71,9 @@ function thrown(read: () => unknown): Error {
 
 /**
  * The message, the value of every own property, and each cause, as text. A message is printable
- * ASCII, so that no character of a text is written in it, escaped or not.
+ * ASCII, so that no character of a text is written in it, escaped or not. Of the stack, the part
+ * before its first frame alone: the frames are the host's, and their file paths say where the
+ * checkout is, not what the library made.
  */
 function everythingSaid(error: Error): string[] {
   expect(error.message).toMatch(/^[\x20-\x7e]*$/);
@@ -79,10 +81,21 @@ function everythingSaid(error: Error): string[] {
   let at: unknown = error;
   while (at instanceof Error) {
     const own = at as unknown as Readonly<Record<string, unknown>>;
-    said.push(at.message, ...Object.getOwnPropertyNames(at).map((key) => String(own[key])));
+    said.push(
+      at.message,
+      ...Object.getOwnPropertyNames(at).map((key) =>
+        key === 'stack' ? withoutFrames(String(own[key])) : String(own[key]),
+      ),
+    );
     at = at.cause;
   }
   return said;
+}
+
+/** A stack before its first frame, a line that starts `at` after spaces, as V8 writes one. */
+function withoutFrames(stack: string): string {
+  const frame = /\n\s+at /.exec(stack);
+  return frame === null ? stack : stack.slice(0, frame.index);
 }
 
 /** A text refused for its syntax, each reason at each place it can be found, beyond ASCII too. */

@@ -32,6 +32,8 @@ import { createRequire } from 'node:module';
 
 // The surface is what test/surface.test.ts lists, in both forms of the package.
 const expected = [
+  'BRACED_UUID_FORMAT',
+  'COMPACT_UUID_FORMAT',
   'MAX_UUID',
   'NIL_UUID',
   'STANDARD_UUID_FORMAT',
