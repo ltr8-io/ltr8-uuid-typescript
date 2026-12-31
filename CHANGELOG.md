@@ -5,9 +5,8 @@ port; its patch is this port's own.
 
 ## 1.1.0 - YYYY-MM-DD
 
-A format in place of the parsers, for ltr8-io/ltr8-io-standards#99, as the Java port's is. Against
-1.0.0 it removes released names; it is not released, and no version is set for it. The README's
-From 1.0 lists what replaces each.
+A format in place of the parsers, for ltr8-io/ltr8-io-standards#99. Against 1.0.0 it removes
+released names. The README's From 1.0 lists what replaces each.
 
 What a caller of 1.0.0 loses:
 
@@ -46,9 +45,8 @@ What it gains:
 
 What changed:
 
-- `options` holds the form, `HYPHENATED` where none was given, and each list as given, absent
-  where it was not given: 1.0.0's parser answered an empty list for an option unset. A version of
-  `-0` is held as `0`.
+- `options` holds each list as given, absent where it was not given: 1.0.0's parser answered an
+  empty list for an option unset. A version of `-0` is held as `0`.
 - A message of an option no format can be made with says "format" where it said "parser".
 - What is a `Uint8Array` is judged by the host's brand alone, the getter of
   `%TypedArray%.prototype[Symbol.toStringTag]`, by every read and by `uuidFromBytes`, and octets
@@ -80,8 +78,9 @@ The form of a UUID's text, for ltr8-io/ltr8-uuid#62. It is an addition: a format
 
 - The option `form` of `uuidFormat`, a `UuidForm`: `HYPHENATED`, RFC 9562's 36 characters, where
   it is not given; `COMPACT`, the 32 digits with no hyphen; or `BRACED`, the 36 characters inside
-  `{` and `}`. `format.options.form` answers it. A `form` that is none of the three is a
-  `TypeError` of `uuidFormat` and of `uuidOptionViolations`, as a variant that is none is.
+  `{` and `}`. `format.options.form` answers it, `HYPHENATED` where none was given. A `form` that
+  is none of the three is a `TypeError` of `uuidFormat` and of `uuidOptionViolations`, as a
+  variant that is none is.
 - `COMPACT_UUID_FORMAT` and `BRACED_UUID_FORMAT`, the formats of those forms and of no other
   option, beside `STANDARD_UUID_FORMAT`.
 - A format reads its own form alone and writes its own form alone, in lower case, by every read
